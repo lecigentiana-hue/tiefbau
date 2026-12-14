@@ -41,6 +41,7 @@ const APP_MODULE = [
   'js/karte-skizze.js',
   'js/ansichten.js',
   'js/import-export.js',
+  'js/export-v4.js',
   'js/projekt-einstellungen.js',
   'js/fotos-bericht.js',
   'js/modals.js',

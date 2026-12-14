@@ -454,3 +454,23 @@ sowie das Ablegen einer .xlsx/.xlsm/.xls irgendwo auf der App.
   `prompt(` in js/*.js und in den Skripten von index.html. Eine begründete
   Ausnahme bekommt den Kommentar `// dialog-ok: <Grund>` in derselben Zeile.
   Selbsttest-Fall 9 deckt die Prüfung ab.
+
+## Export Fundamentliste V4.0 (v277)
+
+- Neues Modul `js/export-v4.js`, Funktion `exportFundamentlisteV4()`; Knopf «Export V4.0»
+  im Projektdialog. Der bisherige Export heisst dort jetzt «Export alt».
+- Blätter LISTE (Spalten A–BD wie Vorlage, Daten ab Zeile 10), ABBRUCH (ab Zeile 6),
+  SPEZIALTYPEN (ab Zeile 7), ACHSEN. Die Überschriften stehen als deutscher Text, nicht als
+  Formel. Sprachumschaltung, Dropdowns und Formatierung der Vorlage fehlen; wer sie braucht,
+  kopiert die Datenzeilen in die Vorlage.
+- Massstab ist der Import: Der Export kehrt die Umrechnungen aus `_impV4FtFelder` um
+  (x/y, Blockhöhe = Tiefe − Kopf, Pfahl + 0.30 m, Schrauben cm→m, Mass a / Lichte Weite m→cm).
+  Was der Import in Bemerkungen schreibt (Abbruch-Angaben, Zusatzspalten AZ–BD, Kennwerte ohne
+  eigenes Feld), verteilt `_ex4Bemerkung` / `_ex4Kennwerte` wieder auf die Spalten.
+- Rundlauf-Test (Import → Export → Import, Spezialtypen dazwischen gelöscht): V4 TP1, TP2,
+  TP1-FR und die alte Vorlage A ohne Abweichung; B nur "" → null.
+- Import speichert neu `bp.spezGruppe` (Spezialgruppe der Liste, nur bei V4-Ausführungstyp),
+  damit sie im Export wieder erscheint. Harness: A/B/TP1/TP2 unverändert, V4-Fälle nur dieses Feld.
+- Nicht in der App gespeichert, daher im Export leer oder vereinfacht: Einsatzbedingungen,
+  Zeichnungs-/Artikel-Nr. VFK, Geländeneigung (nur Klasse → 7° / 23° / 40°), Fundamenttyp
+  Standard bei Spezialpositionen (nur Familie), Koordinaten (der Import rundet auf ganze Meter).

@@ -1021,8 +1021,10 @@ async function _importFundamentlisteFromBuffer(buffer, opts) {
         // dort die Spalte «Spezialgruppe» — die Liste zählt selbst genau diese
         // Zeilen als «Anz. Fundamenttyp Spezial».
         let _nachweisVal = ftSpezVal;
+        let _spezGruppe  = '';   // Spezialgruppe der Liste (für den Export V4.0)
         if (COL.spezGruppe !== null) {
           const gruppe = r[COL.spezGruppe] != null ? String(r[COL.spezGruppe]).trim() : '';
+          _spezGruppe = gruppe;
           const echterNachweis = ftSpezVal && !/^#[A-Z0-9\/]+[!?]?$/i.test(ftSpezVal) &&
                                  !/statik-?nachweis\s*(…|\.\.\.)/i.test(ftSpezVal);
           _nachweisVal = echterNachweis ? ftSpezVal : '';
@@ -1184,6 +1186,7 @@ async function _importFundamentlisteFromBuffer(buffer, opts) {
           refFamilie,
           nutzungsart,
           nachweisLink:  _ftNachweisLink,
+          ...(_spezGruppe && _v4Name ? { spezGruppe: _spezGruppe } : {}),
           bemerkung:     _impBemerkung(r, COL),
           vfk:           false,
           ...(validZ ? { fundkopf_mueM: parseFloat(zVal.toFixed(1)) } : {}),
