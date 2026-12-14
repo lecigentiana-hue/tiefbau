@@ -927,6 +927,14 @@ input[type="range"] { width: 55px; cursor: pointer; }
   text-transform: uppercase; letter-spacing: 0.06em;
   white-space: nowrap; flex-shrink: 0; align-self: center;
 }
+/* Die volle Leiste braucht rund 1390 px. Darunter wurde «Rückgängig» am
+   rechten Rand abgeschnitten (die Leiste scrollt, aber ohne sichtbare
+   Laufleiste). Unter 1500 px fallen deshalb die Gruppenbeschriftungen weg
+   und die Werkzeuge rechts zeigen nur noch ihr Symbol (Name im title). */
+@media (max-width: 1500px) {
+  .view-bar .nav-group-label { display: none; }
+  .view-bar .vb-text { display: none; }
+}
 .nav-sep { width: 1px; align-self: stretch; background: var(--c-border); margin: 2px 4px; flex-shrink: 0; }
 .nav-spacer { flex: 1 1 auto; min-width: 8px; }
 

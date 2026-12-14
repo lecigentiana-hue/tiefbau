@@ -5,7 +5,7 @@ Standalone HTML-App (`index.html`) für SBB-Ramm-/Rammkernsondierungen.
 Kein Build-Step. CDN-Bibliotheken: Leaflet 1.9.4, SheetJS, jsPDF, html2canvas.  
 Alle Daten in **IndexedDB** (via `store`-Schicht, seit 2026-07-26 — siehe unten). Phasen: Baugrund / Bauprojekt / Ausführung.
 
-**Pfad:** `/home/ivan_peric/projekte/Tiefbau/Sondagen/index.html`  
+**Repository:** `lecigentiana-hue/tiefbau` (GitHub Pages: https://lecigentiana-hue.github.io/tiefbau/) — Einstieg `index.html` im Projektverzeichnis  
 **Backup (2026-05-21):** `index-backup-2026-05-21.html`  
 **Backup vor Storage-Umbau (2026-07-26):** `index.html.bak-storage`  
 **Preview-Server:** Port 8745 (kann sich ändern)

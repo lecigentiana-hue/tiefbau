@@ -14,10 +14,11 @@
 # niemand, ob die Prüfung noch greift. Alle Zeilen müssen ERKANNT zeigen.
 # ============================================================
 set -u
-ORIG=/home/ivan_peric/projekte/Tiefbau/Sondagen
+# Projektverzeichnis aus dem Ort dieses Skripts — laeuft auf jedem Rechner.
+ORIG="$(cd "$(dirname "$0")/.." && pwd)"
 ARB=/tmp/pruef-selbsttest
 rm -rf "$ARB"; mkdir -p "$ARB"
-cp -r "$ORIG"/index.html "$ORIG"/sw.js "$ORIG"/version.js "$ORIG"/js "$ORIG"/werkzeuge "$ARB"/
+cp -r "$ORIG"/index.html "$ORIG"/sw.js "$ORIG"/version.js "$ORIG"/js "$ORIG"/css "$ORIG"/werkzeuge "$ARB"/
 cd "$ARB"
 
 ergebnis() {
@@ -31,8 +32,8 @@ ergebnis() {
   fi
 }
 
-sichern() { cp index.html /tmp/_i.html; cp sw.js /tmp/_s.js; cp version.js /tmp/_v.js; }
-zurueck() { cp /tmp/_i.html index.html; cp /tmp/_s.js sw.js; cp /tmp/_v.js version.js; }
+sichern() { cp index.html /tmp/_i.html; cp sw.js /tmp/_s.js; cp version.js /tmp/_v.js; rm -rf /tmp/_css; cp -r css /tmp/_css; }
+zurueck() { cp /tmp/_i.html index.html; cp /tmp/_s.js sw.js; cp /tmp/_v.js version.js; rm -rf css; cp -r /tmp/_css css; }
 sichern
 
 echo "--- Ausgangslage (muss sauber sein) ---"
@@ -57,7 +58,8 @@ ergebnis "class zweimal im Tag" 'FEHLER.*\[attribute\]'
 zurueck
 
 # 4. Utility-Klasse doppelt definiert (der .modal-close-Fall)
-perl -0pi -e 's/(  \.modal-actions)/  .modal-close { font-size: 16px; }\n$1/' index.html
+# Das CSS liegt seit der Aufteilung in css/ — dort einbauen, nicht in index.html.
+perl -0pi -e 's/^(\.modal-actions \{)/.modal-close { font-size: 16px; }\n$1/m' css/ansichten.css
 ergebnis "Utility doppelt definiert" 'FEHLER.*\[css\].*modal-close'
 zurueck
 

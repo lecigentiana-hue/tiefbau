@@ -197,8 +197,8 @@
 </button>
           <!-- Rechts abgesetzt: keine Navigation, sondern Werkzeuge -->
           <span class="nav-spacer"></span>
-          <button class="export-btn" onclick="openTagModal()" style="display:flex;align-items:center;gap:5px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> Tags</button>
-          <button class="export-btn undo-btn" onclick="undo()" disabled title="Rückgängig (Ctrl+Z)" style="display:flex;align-items:center;gap:5px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg> Rückgängig</button>
+          <button class="export-btn" onclick="openTagModal()" title="Tags" style="display:flex;align-items:center;gap:5px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> <span class="vb-text">Tags</span></button>
+          <button class="export-btn undo-btn" onclick="undo()" disabled title="Rückgängig (Ctrl+Z)" style="display:flex;align-items:center;gap:5px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg> <span class="vb-text">Rückgängig</span></button>
           <!-- Versteckte Datei-Inputs für Import (aufgerufen aus Projekterfassung-Modal) -->
           <input type="file" id="import-daten-file" accept=".json" style="display:none" onchange="importAppDaten(this)">
           <input type="file" id="import-file" accept=".xlsx,.xls" style="display:none" onchange="importExcel(this)">
@@ -1140,7 +1140,7 @@
   <div class="kontakt-section" id="kontakt-section" style="display:none;">
     <div class="kontakt-section-header" onclick="toggleKontaktSection()">
       <h3>Projektbeteiligte <span class="sb-chevron" id="kontakt-chevron" style="transform:rotate(-90deg);">▾</span></h3>
-      <span style="font-size:10px;color:#c0c4cc;user-select:none;">© 2026 Gentiana Leci &nbsp;·&nbsp; Fachentwicklung Tiefbau &nbsp;·&nbsp; v3.141</span>
+      <span style="font-size:10px;color:#c0c4cc;user-select:none;">© 2026 Gentiana Leci &nbsp;·&nbsp; Fachentwicklung Tiefbau &nbsp;·&nbsp; <span id="app-version-anzeige"></span></span>
     </div>
     <div id="kontakt-section-body" style="display:none;padding-top:10px;">
       <div class="kontakt-grid" id="kontakt-grid">
@@ -2977,6 +2977,13 @@ const APP_MODULE = [
 // sw.js liest dieselbe Datei, damit Cache-Name und Modul-Adressen zusammenpassen.
 if (typeof APP_VERSION === 'undefined') {
   console.error('version.js wurde nicht geladen — Module werden unversioniert geladen.');
+}
+
+// Versionsanzeige in der Fusszeile — liest dieselbe Quelle, damit sie nie
+// wieder von der tatsaechlichen Version abweicht (vorher fest «v3.141»).
+{
+  const el = document.getElementById('app-version-anzeige');
+  if (el) el.textContent = typeof APP_VERSION !== 'undefined' ? APP_VERSION : '';
 }
 
 function _ladeScript(pfad) {
