@@ -120,6 +120,14 @@
 @media (pointer: coarse) {
   :root { --tap-min: 44px; }
 }
+/* Touch: Bedienelemente reagieren sofort — ohne die Wartezeit, mit der der
+   Browser auf einen zweiten Tipp (Doppeltipp-Zoom) wartet. Den grauen
+   Tipp-Blitz von iOS ersetzt der eigene :active-/Hover-Zustand. */
+button, a, select, label, summary, input[type="checkbox"], input[type="radio"],
+[role="button"], [onclick] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
 
 /* Wer im Betriebssystem weniger Bewegung eingestellt hat, bekommt keine.
    Die Marken auf 0 zu setzen genuegt — vorausgesetzt, jede Animation holt

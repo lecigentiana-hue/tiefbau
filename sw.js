@@ -35,6 +35,7 @@ const CACHE_NAME    = 'sondagen-' + CACHE_VERSION;
 const APP_MODULE = [
   'js/ui-uebergang.js',          // Bewegte Ansichtswechsel (View Transitions)
   'js/kern.js',
+  'js/stift.js',
   'js/fundament-mengen.js',
   'js/uebersicht.js',
   'js/detail-sidebar.js',

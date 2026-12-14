@@ -1867,6 +1867,29 @@ function navBack() {
   updateNavButtons();
 }
 
+// Startbildschirm: direkt zu den Kacheln, egal wie viele Standorte dazwischen
+// lagen. Als neuer Verlaufsschritt — Zurück führt danach wieder zum Standort.
+async function navHome() {
+  const cv = document.getElementById('create-view');
+  if (cv && cv.style.display === 'block') {
+    const ok = await ui.confirm('Erfassung verlassen? Nicht gespeicherte Eingaben gehen verloren.',
+      { ok: 'Verlassen', abbrechen: 'Weiter erfassen', gefaehrlich: true });
+    if (!ok) return;
+    currentOverviewView = 'karten';
+    showOverview();
+    return;
+  }
+  if (typeof exitMapFullscreen === 'function') exitMapFullscreen();
+  if (overviewMap) overviewMap.closePopup();
+  const imDetail = document.getElementById('detail-view')?.style.display === 'block';
+  if (!imDetail && currentOverviewView === 'karten') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  _restoreNavState({ type: 'overview', phase: _activePhase, view: 'karten' });
+  updateNavButtons();
+}
+
 function navForward() {
   if (_navIdx >= _navHistory.length - 1) return;
   _navIdx++;
@@ -1930,6 +1953,11 @@ function updateNavButtons() {
   // Aussehen haengt an :disabled (siehe .nav-pfeil), hier nur der Zustand.
   prev.disabled = !canBack;
   next.disabled = !canFwd;
+  const home = document.getElementById('banner-nav-home');
+  if (home) {
+    const cur = _navHistory[_navIdx];
+    home.classList.toggle('am-start', !!cur && cur.type === 'overview' && cur.view === 'karten');
+  }
   // Tooltip mit Ziel-Bezeichnung
   const prevState = canBack ? _navHistory[_navIdx - 1] : null;
   const nextState = canFwd  ? _navHistory[_navIdx + 1] : null;

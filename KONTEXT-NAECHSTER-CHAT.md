@@ -474,3 +474,27 @@ sowie das Ablegen einer .xlsx/.xlsm/.xls irgendwo auf der App.
 - Nicht in der App gespeichert, daher im Export leer oder vereinfacht: Einsatzbedingungen,
   Zeichnungs-/Artikel-Nr. VFK, Geländeneigung (nur Klasse → 7° / 23° / 40°), Fundamenttyp
   Standard bei Spezialpositionen (nur Familie), Koordinaten (der Import rundet auf ganze Meter).
+
+## Navigation links oben, Stift und Touch (v278)
+
+- Kopfband: neue erste Spalte `#kopf-nav` mit Start (Haus), Zurück, Vorwärts. Die Pfeile
+  standen vorher rechts. `navHome()` (js/ansichten.js) springt in einem Schritt zu den
+  Kacheln und legt dafür einen Verlaufsschritt an; Zurück führt wieder zum letzten
+  Standort. In der Erfassung fragt es vorher (ui.confirm). Auf den Kacheln ist der Knopf
+  abgeblendet (`.am-start`) und scrollt nur nach oben.
+- Neues Modul `js/stift.js` (nach kern.js geladen): Modus «Nur Stift zeichnet».
+  Voreinstellung `auto` schaltet ihn an, sobald auf dem Gerät einmal ein Stift benutzt wurde
+  (`app_stift_erkannt`). Der Knopf `.btn-nur-stift` in beiden Werkzeugleisten schaltet fest
+  um (`app_stift_modus` = an/aus). Ist er an, verschiebt ein Finger Blatt bzw. Karte, statt
+  zu zeichnen; das verhindert Striche vom Handballen, der vor dem Stift aufliegt.
+- Radierende bzw. Radiertaste des Stifts (`button 5` / `buttons & 32`) radiert für diesen
+  Strich, ohne das Werkzeug zu wechseln. Begehungsskizze und Kartenskizze.
+- Apple Pencil: Touch-Ereignisse mit `touchType 'stylus'` werden in den Touch-Handlern
+  übergangen; den Strich zeichnen die Pointer-Handler.
+- Leere Liste von `getCoalescedEvents()` fällt auf das Ereignis selbst zurück (vorher ging
+  der Strich dann verloren).
+- Touch: `.nav-pfeil` und `.tool-btn` haben auf Touch-Geräten 44px (`--tap-min`). Ausserdem
+  setzt css/marken.css auf Bedienelementen `touch-action: manipulation`, damit die
+  Verzögerung beim Antippen wegfällt.
+- Behoben: Die Farbauswahl der Begehungsskizze war beim Öffnen schon aufgeklappt, weil der
+  Inline-Stil zweimal `display` enthielt.

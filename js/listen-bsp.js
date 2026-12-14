@@ -678,11 +678,21 @@ function _bskBindCanvasEvents(drawCanvas, scrollWrap) {
 
   // Palm Rejection: Touch blockieren wenn S-Pen aktiv
   let _bskActivePenId = null;
+  // Ein Finger verschiebt im Modus «Nur Stift zeichnet» (js/stift.js)
+  let einFinger = null;
+  // Strich mit dem Radierende / der Radiertaste des Stifts
+  let stiftRadiertGerade = false;
 
   // Touch-Handler
   drawCanvas.addEventListener('touchstart', (e) => {
     e.preventDefault();
     if (_bskActivePenId !== null) return; // Palm rejection
+    if (stiftBeruehrung(e)) return;       // Apple Pencil: über Pointer-Events
+    if (e.touches.length === 1 && nurStiftZeichnet()) {
+      einFinger = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      return;
+    }
+    einFinger = null;
     if (e.touches.length === 1) {
       const t = e.touches[0];
       const prs = t.force > 0 ? t.force : undefined; // force = pressure auf iOS/Stylus
@@ -703,6 +713,15 @@ function _bskBindCanvasEvents(drawCanvas, scrollWrap) {
   drawCanvas.addEventListener('touchmove', (e) => {
     e.preventDefault();
     if (_bskActivePenId !== null) return; // Palm rejection
+    if (stiftBeruehrung(e)) return;
+    if (e.touches.length === 1 && einFinger) {
+      const t = e.touches[0];
+      _bskPan.x += t.clientX - einFinger.x;
+      _bskPan.y += t.clientY - einFinger.y;
+      einFinger = { x: t.clientX, y: t.clientY };
+      _bskAnsichtAnwenden();
+      return;
+    }
     if (e.touches.length === 1) {
       const t = e.touches[0];
       const prs = t.force > 0 ? t.force : undefined;
@@ -742,6 +761,9 @@ function _bskBindCanvasEvents(drawCanvas, scrollWrap) {
 
   drawCanvas.addEventListener('touchend', (e) => {
     if (e.touches.length < 2) lastTouches = null;
+    // Nach zwei Fingern weiter mit einem: dort ansetzen, wo er steht (kein Sprung)
+    einFinger = (e.touches.length === 1 && nurStiftZeichnet())
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
     if (_bskActivePenId !== null) return; // Palm rejection
     if (!_bskDrawing) return;
     _bskDrawing = false;
@@ -764,11 +786,12 @@ function _bskBindCanvasEvents(drawCanvas, scrollWrap) {
       try { drawCanvas.setPointerCapture(e.pointerId); } catch(_) {}
       return;
     }
-    if (e.pointerType === 'pen') _bskActivePenId = e.pointerId;
+    if (e.pointerType === 'pen') { _bskActivePenId = e.pointerId; stiftGesehen(e); }
     try { drawCanvas.setPointerCapture(e.pointerId); } catch(_) {}
     const prs = e.pressure > 0 ? e.pressure : 0.5;
     const pos = getCanvasPos(e.clientX, e.clientY, prs);
-    if (_bskTool === 'eraser') {
+    stiftRadiertGerade = stiftRadiert(e);
+    if (_bskTool === 'eraser' || stiftRadiertGerade) {
       _bskDrawing = true;
       bskErase(pos);
     } else {
@@ -788,10 +811,12 @@ function _bskBindCanvasEvents(drawCanvas, scrollWrap) {
     if (!_bskDrawing) return;
     const prs = e.pressure > 0 ? e.pressure : 0.5;
     // Coalesced Events für glatte Stiftspur
-    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+    // Leere Liste (manche Browser, synthetische Ereignisse): dann das Ereignis selbst
+    const _zw = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+    const events = _zw && _zw.length ? _zw : [e];
     for (const ce of events) {
       const pos = getCanvasPos(ce.clientX, ce.clientY, ce.pressure > 0 ? ce.pressure : prs);
-      if (_bskTool === 'eraser') {
+      if (_bskTool === 'eraser' || stiftRadiertGerade) {
         bskErase(pos);
       } else if (_bskCurStroke) {
         _bskCurStroke.points.push(pos);
@@ -805,6 +830,7 @@ function _bskBindCanvasEvents(drawCanvas, scrollWrap) {
     if (e.pointerType === 'pen') _bskActivePenId = null;
     if (!_bskDrawing) return;
     _bskDrawing = false;
+    stiftRadiertGerade = false;
     if (_bskTool !== 'eraser' && _bskCurStroke && _bskCurStroke.points.length > 1) {
       _bskHistory.push([..._bskStrokes]);
       _bskStrokes.push(_bskCurStroke);
@@ -815,6 +841,7 @@ function _bskBindCanvasEvents(drawCanvas, scrollWrap) {
   };
   drawCanvas.onpointercancel = (e) => {
     if (e.pointerType === 'pen') _bskActivePenId = null;
+    stiftRadiertGerade = false;
     _bskPanZieh = null;
     _bskDrawing = false;
     _bskCurStroke = null;

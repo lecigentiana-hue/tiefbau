@@ -31,9 +31,13 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--c-bg); 
 /* Verlaufspfeile im Kopfband. Zustand steuert :disabled, nicht JavaScript —
    vorher setzte updateNavButtons() Hintergrund und Deckkraft inline und
    kollidierte mit den Hover-Handlern am Element. */
+/* Navigation links oben: Start · Zurück · Vorwärts */
+.kopf-nav { display: flex; align-items: center; gap: 6px; padding-right: 16px; flex-shrink: 0; }
 .nav-pfeil {
   display: flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; padding: 0;
+  /* Auf Touch-Geraeten 44px (--tap-min), am Desktop kompakt */
+  width: max(32px, var(--tap-min)); height: max(32px, var(--tap-min)); padding: 0;
+  touch-action: manipulation;
   border-radius: 7px; border: 1px solid rgba(255,255,255,0.22);
   background: rgba(255,255,255,0.08); color: #fff;
   cursor: pointer; transition: background 0.15s, opacity 0.15s;
@@ -46,6 +50,8 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--c-bg); 
   box-shadow: 0 1px 4px rgba(0,0,0,0.18);
 }
 .nav-pfeil.zurueck:not(:disabled):hover { background: #eef2f8; }
+/* Start: schon auf den Kacheln bleibt er bedienbar (scrollt nach oben), tritt aber zurück */
+.nav-pfeil.start.am-start { opacity: 0.55; }
 
 /* Fortschritt und Suche im Kopfband — bewusst zurueckhaltend: sie stehen in
    jeder Ansicht, sollen aber nichts an sich ziehen. */
@@ -724,6 +730,9 @@ select.feld-input { cursor: pointer; }
   padding: 5px 9px; border-radius: 6px; border: 1px solid #d1d5db;
   background: white; cursor: pointer; font-size: 12px; font-weight: 600;
   color: #374151; transition: all 0.15s; white-space: nowrap;
+  /* Zeichenwerkzeuge: auf Touch-Geraeten 44px, sonst kompakt */
+  min-height: var(--tap-min); min-width: var(--tap-min);
+  justify-content: center; touch-action: manipulation;
 }
 .tool-btn:hover { background: #f3f4f6; }
 .tool-btn.active { background: #1a3a5c; color: white; border-color: #1a3a5c; }

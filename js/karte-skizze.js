@@ -1179,24 +1179,46 @@ function getCanvasPos(e) {
 // zwei Finger verschieben und zoomen.
 let _skizzeGeste = null;      // { punkte:[{x,y},{x,y}], zoomSnapAlt }
 
+function _skizzeEinzeln(e) {
+  return [{ x: e.touches[0].clientX, y: e.touches[0].clientY }];
+}
+
 function _skizzePaar(e) {
   return [0, 1].map(i => ({ x: e.touches[i].clientX, y: e.touches[i].clientY }));
 }
 
 function onSkizzeTouchStart(e) {
-  if (!isDrawMode || !leafletMap || e.touches.length < 2) return;
+  if (!isDrawMode || !leafletMap) return;
+  if (stiftBeruehrung(e)) return;          // Apple Pencil: über Pointer-Events
+  // «Nur Stift zeichnet» (js/stift.js): ein Finger verschiebt die Karte
+  if (e.touches.length === 1) {
+    if (!nurStiftZeichnet() || _activePenId !== null) return;
+    e.preventDefault();
+    _skizzeGeste = { punkte: _skizzeEinzeln(e), einzeln: true, zoomSnapAlt: leafletMap.options.zoomSnap };
+    return;
+  }
   e.preventDefault();
   // Laufenden Strich verwerfen — die Geste gilt der Karte, nicht der Skizze
   isDrawing = false; currentStroke = null;
   redrawSketch();
   // Bruchteil-Zoom zulassen, sonst rastet jede Zwischenstufe auf ganze Stufen
-  const alt = leafletMap.options.zoomSnap;
+  // Aus einer Ein-Finger-Verschiebung heraus gilt noch der ursprüngliche Wert
+  const alt = _skizzeGeste ? _skizzeGeste.zoomSnapAlt : leafletMap.options.zoomSnap;
   leafletMap.options.zoomSnap = 0;
   _skizzeGeste = { punkte: _skizzePaar(e), zoomSnapAlt: alt };
 }
 
 function onSkizzeTouchMove(e) {
-  if (!_skizzeGeste || e.touches.length < 2) return;
+  if (!_skizzeGeste) return;
+  if (_skizzeGeste.einzeln) {
+    if (e.touches.length !== 1) return;
+    e.preventDefault();
+    const [a] = _skizzeGeste.punkte, [n] = _skizzeEinzeln(e);
+    if (n.x !== a.x || n.y !== a.y) leafletMap.panBy([a.x - n.x, a.y - n.y], { animate: false });
+    _skizzeGeste.punkte = [n];
+    return;
+  }
+  if (e.touches.length < 2) return;
   e.preventDefault();
   const [a, b]       = _skizzeGeste.punkte;
   const [n0, n1]     = _skizzePaar(e);
@@ -1233,7 +1255,11 @@ function onSkizzeTouchEnd(e) {
 function onPtrDown(e) {
   // Palm Rejection: Touch ignorieren wenn Stift aktiv
   if (e.pointerType === 'touch' && _activePenId !== null) return;
-  if (e.pointerType === 'pen') _activePenId = e.pointerId;
+  if (e.pointerType === 'pen') { _activePenId = e.pointerId; stiftGesehen(e); }
+  // «Nur Stift zeichnet»: der Finger verschiebt (onSkizzeTouchMove), zeichnet nicht
+  if (e.pointerType === 'touch' && nurStiftZeichnet()) { _activeTouchIds.add(e.pointerId); return; }
+  // Radierende / Radiertaste: für diesen Strich radieren, danach wieder das Werkzeug
+  if (stiftRadiert(e) && currentTool !== 'eraser') { _werkzeugVorStiftRadierer = currentTool; currentTool = 'eraser'; }
 
   // Zweifinger-Touch: Karte schieben / zoomen statt zeichnen.
   // Die Geste selbst wertet onSkizzeTouchMove aus — hier nur den laufenden
@@ -1253,12 +1279,15 @@ function onPtrDown(e) {
 }
 
 function onPtrMove(e) {
+  if (e.pointerType === 'touch' && nurStiftZeichnet()) return;        // Finger verschiebt nur
   if (e.pointerType === 'touch' && _activeTouchIds.size >= 2) return; // Karte wird geschoben
   if (e.pointerType === 'touch' && _activePenId !== null) return;     // Palm Rejection
   e.preventDefault();
   if (!isDrawing) { onCanvasMouseMove(e); return; }                   // Polylinie-Vorschau
   // Coalesced Events: alle Zwischenpunkte abrufen (glattere Stiftspur)
-  const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+  // Leere Liste (manche Browser, synthetische Ereignisse): dann das Ereignis selbst
+    const _zw = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+    const events = _zw && _zw.length ? _zw : [e];
   for (const ce of events) draw(ce);
 }
 
@@ -1266,7 +1295,9 @@ function onPtrUp(e) {
   if (e && e.pointerType === 'pen' && e.pointerId === _activePenId) _activePenId = null;
   if (e && e.pointerType === 'touch') _activeTouchIds.delete(e.pointerId);
   stopDraw();
+  if (_werkzeugVorStiftRadierer) { currentTool = _werkzeugVorStiftRadierer; _werkzeugVorStiftRadierer = null; }
 }
+let _werkzeugVorStiftRadierer = null;
 
 function onPtrLeave(e) {
   if (e.pointerType === 'touch') _activeTouchIds.delete(e.pointerId);
