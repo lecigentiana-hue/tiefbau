@@ -382,3 +382,40 @@ Import → Export → Import für TP1/TP2 ohne Abweichung beim Fundamenttyp.
 
 Auffällig in den Listen (nicht vom Import korrigiert): γ'k steht durchgehend 0,
 c'k 18/19 — vermutlich vertauscht; bitte in der Liste prüfen.
+
+## Import: Fundamentliste V4.0 mit Spezialkennwerten (2026-12-14, v273)
+
+Die Vorlage V4.0 (lokal erstellt, **nicht im Repository**) ergänzt die Liste um
+Spezialfundament-Kennwerte, eine Typentabelle und eine Abbruchliste. Erkennung:
+eine Kopfzeile enthält «Fundamenttyp (Ausführung)».
+
+- **Sprache:** Kopfzeilen sind XLOOKUP-Formeln auf LISTE!F3. `_impUebersetzer`
+  liest das Blatt «Übersetzung» und bildet FR/IT-Texte auf Deutsch ab; ohne das
+  Blatt (alte xlsm) bleibt alles unverändert.
+- **Spalten** (`_V4_SPALTEN`, Pfad Gruppe/Beschriftung aus Zeile 7/8):
+  Fundamentart, Gruppe, Fundamenttyp (Ausführung), Kopf x/y/z, Block x/y/z,
+  exzentrisch, Pfähle/Anker (Anzahl, Typ, Ø Bohrloch, Länge Pfahl, Länge Anker),
+  Fundamentschrauben (Anzahl, M, Länge), Quelle, Hinweis.
+- **Typentabelle SPEZIALTYPEN** (Daten ab Zeile 7): Werte werden mit der Zeile
+  zusammengeführt; weicht eine Zeile vom Typ ab, entsteht eine Variante
+  «Name · Abweichung». «je Mast» → `importVerify.kennwerte`.
+- **Umrechnung in FT-Felder:** x (quer) → B, y (längs) → L; `tiefe` = Kopf z +
+  Block z; `pfahlLaenge` = Länge Pfahl − 0.30 m Einbindung (App: «ab UK Block»),
+  bei Fels die Ankerlänge; Schraubenlänge m → cm. Typ, Bohrloch, Exzentrizität,
+  Gesamtlänge, Quelle, Hinweis → `bemerkung` des FT. Die Liste ist die Quelle:
+  gleichnamige Spezialtypen werden beim Import aktualisiert.
+- **Fundamentart-Texte** → App-Schlüssel (`_V4_ART`; Einzelpfahl/Monopfahl →
+  monopfahl, Direktgründung → blockfundament).
+- **Einheiten:** Mass a / Lichte Weite mit Einheit [cm] → m.
+- **Blatt ABBRUCH:** «Abbruch & Neubau» mit gefundener Ersetzt-Nr. → das Paar
+  wird bestand/`abbruch`, Angaben zum alten Fundament an die Bemerkung. Sonst
+  eigenes Paar bestand/`abbruch-nur` (ohne BG-Profil); fehlt die Neubau-Nr.,
+  steht «Zuordnung prüfen» in der Bemerkung.
+- Behoben nebenbei: USCS wurde aus «Bezeichnung», φ aus USCS gelesen
+  (Kopfzeilen «USCS- Klassifi- kation», «Reibungs- winkel»).
+
+Referenztest (Harness im Scratchpad): alte Vorlage, App-Export, TP1/TP2 xlsm
+identisch zum Stand vorher (bis auf zeitabhängige FT-IDs); V4 deutsch und
+französisch liefern dieselben Fundamenttypen und Werte.
+
+Export schreibt weiterhin das bisherige Format (V4-Export nicht umgesetzt).

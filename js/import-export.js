@@ -426,6 +426,212 @@ function _impBemerkung(r, COL) {
   return [basis.trim(), ...zeilen].filter(Boolean).join('\n');
 }
 
+// ── Fundamentliste V4.0 (2026) ───────────────────────────────────────────────
+// Die Vorlage V4.0 schaltet ihre Überschriften per Formel um (Zelle F3:
+// deutsch / francais / italiano). Gelesen werden die gespeicherten Werte, also
+// die Überschriften in der zuletzt gewählten Sprache. Das Blatt «Übersetzung»
+// führt jede Überschrift in allen drei Sprachen — damit wird jede Kopfzelle vor
+// der Zuordnung auf ihre deutsche Fassung zurückgeführt. Ohne das Blatt (ältere
+// Listen) bleibt jeder Text unverändert.
+function _impUebersetzer(wb) {
+  const ws = wb.Sheets['Übersetzung'];
+  if (!ws) return s => s;
+  const nh = s => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
+  const map = new Map();
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+  // Deutsch zuerst: ein deutscher Begriff bleibt immer er selbst, auch wenn
+  // dasselbe Wort in einer anderen Sprache etwas anderes bedeutet.
+  rows.slice(1).forEach(r => { if (r && typeof r[0] === 'string' && r[0].trim()) map.set(nh(r[0]), r[0]); });
+  rows.slice(1).forEach(r => {
+    if (!r || typeof r[0] !== 'string' || !r[0].trim()) return;
+    [r[1], r[2]].forEach(v => { if (typeof v === 'string' && v.trim() && !map.has(nh(v))) map.set(nh(v), r[0]); });
+  });
+  return s => (typeof s === 'string' && map.has(nh(s))) ? map.get(nh(s)) : s;
+}
+
+// Kopfzeilen mit verbundenen Zellen: SheetJS liefert den Text nur in der
+// ersten Zelle einer Verbindung. Waagrecht verbundene Gruppenköpfe
+// («Fundamentkopf» über x / y / z) werden hier auf alle ihre Spalten verteilt.
+function _impZeileMitVerbund(ws, rows, zeile) {
+  const r = [...(rows[zeile] || [])];
+  (ws['!merges'] || []).forEach(m => {
+    if (m.s.r !== zeile || m.e.r !== zeile || m.e.c <= m.s.c) return;
+    for (let c = m.s.c + 1; c <= m.e.c; c++) r[c] = r[m.s.c];
+  });
+  return r;
+}
+
+// Spalten der Kennwerte: Pfad aus Gruppenzeile und Unterzeile (deutsch,
+// klein geschrieben). Ein leerer zweiter Teil heisst: Spalte ohne Unterteilung.
+const _V4_SPALTEN = {
+  art:    ['fundamentart', ''],
+  gruppe: ['spezialgruppe', ''],
+  var:    ['fundamenttyp (ausführung)', ''],
+  kL: ['fundamentkopf', 'x (quer)'],  kB: ['fundamentkopf', 'y (längs)'],  kH: ['fundamentkopf', 'z (höhe)'],
+  bL: ['fundamentblock', 'x (quer)'], bB: ['fundamentblock', 'y (längs)'], bH: ['fundamentblock', 'z (höhe)'],
+  exz:  ['kopf exzentrisch versetzt in x (quer)', ''],
+  n:    ['pfähle / anker', 'anzahl'],
+  typ:  ['pfähle / anker', 'typ'],
+  bohr: ['pfähle / anker', 'ø bohrloch'],
+  Lp:   ['pfähle / anker', 'länge pfahl'],
+  La:   ['pfähle / anker', 'länge anker'],
+  sN:   ['fundamentschrauben', 'anzahl'],
+  sM:   ['fundamentschrauben', 'gewinde'],
+  sL:   ['fundamentschrauben', 'länge'],
+  quelle:  ['quelle', ''],
+  hinweis: ['hinweis / prüfpunkt', ''],
+};
+const _V4_ZAHL = ['kL', 'kB', 'kH', 'bL', 'bB', 'bH', 'exz', 'n', 'bohr', 'Lp', 'La', 'sN', 'sL'];
+// Was pro Mast einzutragen ist, steht in der Liste als «je Mast»
+const _V4_OFFEN = /^je\s*mast$/i;
+// Fundamentart der Liste → Schlüssel der App (Auswahl im Typen-Dialog)
+const _V4_ART = {
+  'blockfundament': 'blockfundament', 'mehrpfahlfundament': 'mehrpfahl',
+  'monopfahlfundament': 'monopfahl', 'einzelpfahl': 'monopfahl', 'einzelpfahlfundament': 'monopfahl',
+  'verankerung in fels': 'fels', 'befestigung an mauer': 'mauer', 'befestigung an bauwerk': 'bauwerk',
+  'direktgründung': 'blockfundament', 'sonstige': 'sonstige',
+};
+const _V4_KURZ = { kL: 'Kopf x', kB: 'Kopf y', kH: 'Kopf z', bL: 'Block x', bB: 'Block y', bH: 'Block z',
+  exz: 'e', n: 'Anzahl', typ: 'Typ', bohr: 'Ø', Lp: 'Pfahl L', La: 'Anker L', sN: 'Schrauben', sM: 'Gewinde', sL: 'Schrauben L' };
+
+// Kennwerte-Spalten in einem Blatt finden. zeileA = Gruppen-/Einzelüberschrift,
+// zeileA + 1 = Unterüberschrift. Rückgabe: Schlüssel → Spaltenindex.
+function _impV4Spalten(ws, rows, zeileA, t) {
+  const nh = s => typeof s === 'string' ? t(s).toLowerCase().replace(/\s+/g, ' ').trim() : '';
+  const a = _impZeileMitVerbund(ws, rows, zeileA).map(nh);
+  const b = (rows[zeileA + 1] || []).map(nh);
+  const K = {};
+  Object.entries(_V4_SPALTEN).forEach(([k, [ga, gb]]) => {
+    for (let c = 0; c < a.length; c++) {
+      if (a[c] === ga && (b[c] || '') === gb) { K[k] = c; break; }
+    }
+  });
+  return K;
+}
+
+// Kennwerte einer Zeile. Zahlen als Zahl, «je Mast» als offen, sonst null.
+function _impV4Kennwerte(r, K) {
+  const kw = { offen: [] };
+  Object.keys(_V4_SPALTEN).forEach(k => {
+    if (K[k] === undefined) return;
+    const roh = r[K[k]];
+    if (roh == null || roh === '') { kw[k] = null; return; }
+    if (typeof roh === 'string' && _V4_OFFEN.test(roh.trim())) { kw[k] = null; kw.offen.push(k); return; }
+    if (_V4_ZAHL.includes(k)) {
+      const z = typeof roh === 'number' ? roh : parseFloat(String(roh).replace(',', '.'));
+      kw[k] = isNaN(z) ? null : z;
+    } else {
+      kw[k] = String(roh).trim() || null;
+    }
+  });
+  return kw;
+}
+
+// Typentabelle (Blatt SPEZIALTYPEN): Name → Kennwerte. Kopf in Zeile 4/5,
+// Daten ab der ersten Zeile mit einem Typnamen unter der Einheitenzeile.
+function _impV4Typen(wb, t) {
+  const ws = wb.Sheets['SPEZIALTYPEN'];
+  const typen = new Map();
+  if (!ws) return typen;
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+  const zeileA = rows.findIndex(r => r && r.some(c => typeof c === 'string' && t(c).toLowerCase().trim() === 'fundamenttyp (ausführung)'));
+  if (zeileA < 0) return typen;
+  const K = _impV4Spalten(ws, rows, zeileA, t);
+  if (K.var === undefined) return typen;
+  rows.slice(zeileA + 3).forEach(r => {
+    const name = r && r[K.var] != null ? String(r[K.var]).trim() : '';
+    if (name) typen.set(name, _impV4Kennwerte(r, K));
+  });
+  return typen;
+}
+
+// Bibliotheksfelder der App aus den Kennwerten. Umrechnungen:
+//  · x (quer) → B, y (längs) → L
+//  · Tiefe = Kopfhöhe + Blockhöhe (die App rechnet die Blockhöhe als Tiefe − Kopfhöhe)
+//  · Pfahllänge: Liste = Gesamtlänge inkl. 0.30 m im Beton, App = ab UK Block
+//  · Felsanker: Ankerlänge als Pfahl-/Ankerlänge (so rechnet die Mengenermittlung)
+//  · Schraubenlänge: Liste in m, App in cm
+const _V4_PFAHL_EINBINDUNG = 0.30;
+function _impV4FtFelder(kw) {
+  const art = _V4_ART[String(kw.art || '').toLowerCase().trim()] || 'sonstige';
+  const z = v => (v == null ? '' : String(Math.round(v * 1000) / 1000));
+  const mm = (b, l) => (b ? `${Math.round(b * 1000)}×${Math.round((l || b) * 1000)} mm` : '');
+  const tiefe = (kw.kH != null && kw.bH != null) ? kw.kH + kw.bH : null;
+  const pfahl = art === 'fels' ? kw.La
+              : (kw.Lp != null ? kw.Lp - _V4_PFAHL_EINBINDUNG : null);
+  const zeilen = [
+    kw.typ  ? 'Pfähle / Anker: ' + kw.typ : '',
+    kw.bohr != null ? 'Ø Bohrloch: ' + kw.bohr + ' mm' : '',
+    kw.exz  != null ? 'Kopf exzentrisch versetzt in x (quer): ' + kw.exz.toFixed(2) + ' m' : '',
+    kw.Lp   != null ? 'Pfahllänge gesamt (inkl. 0.30 m im Beton): ' + kw.Lp.toFixed(2) + ' m' : '',
+    (kw.La != null && art !== 'fels') ? 'Länge Anker / Verankerung: ' + kw.La + ' m' : '',
+    kw.offen && kw.offen.length ? 'Pro Mast festzulegen: ' + kw.offen.map(k => _V4_KURZ[k] || k).join(', ') : '',
+    kw.quelle  ? 'Quelle: ' + kw.quelle : '',
+    kw.hinweis ? 'Hinweis: ' + kw.hinweis : '',
+  ].filter(Boolean);
+  return {
+    fundamentArt:  art,
+    kopfB: kw.kL ?? '', kopfL: kw.kB ?? '', kopfHoehe: z(kw.kH),
+    kopfAbmessung: mm(kw.kL, kw.kB),
+    blockB: kw.bL ?? '', blockL: kw.bB ?? '',
+    blockAbmessung: mm(kw.bL, kw.bB),
+    tiefe:         z(tiefe),
+    anzahlPfaehle: kw.n != null ? String(kw.n) : '',
+    pfahlLaenge:   z(pfahl),
+    schraubenAnzahl:      kw.sN != null ? String(kw.sN) : '',
+    schraubenDurchmesser: kw.sM || '',
+    schraubenLaenge:      kw.sL != null ? String(Math.round(kw.sL * 100)) : '',
+    einsatzBedingung: 'Spezialfundament — aus Fundamentliste V4.0',
+    nachweisRequired: true,
+    bemerkung: zeilen.join('\n'),
+  };
+}
+
+// Weicht eine Zeile vom Typ der Tabelle ab (oder füllt ein «je Mast»), wird sie
+// ein eigener Bibliothekstyp: Name = Typ + die abweichenden Werte. So rechnen
+// Mengen und Bauprogramm mit den Massen, die an diesem Mast gelten.
+function _impV4Variante(name, kw, typ) {
+  if (!typ) return name;
+  const f = (k, v) => (typeof v === 'number' ? (['n', 'sN', 'bohr'].includes(k) ? String(v) : v.toFixed(2)) : v);
+  const diff = [];
+  Object.keys(_V4_KURZ).forEach(k => {
+    const a = kw[k], b = typ[k];
+    if (a == null) return;
+    if (a !== b) diff.push(_V4_KURZ[k] + ' ' + f(k, a));
+  });
+  return diff.length ? name + ' · ' + diff.join(' · ') : name;
+}
+
+// Blatt ABBRUCH (V4.0): bestehende Fundamente, die zurückgebaut werden.
+// Rückgabe: eine Liste von Zeilen mit sprechenden Schlüsseln.
+const _V4_ABBRUCH = {
+  km: 'km', nr: 'nr. bestand', masttyp: 'masttyp bestand', gleis: 'gleis nr.',
+  e: 'koordinate e', n: 'koordinate n', z: 'höhe fundamentkopf',
+  ft: 'fundamenttyp bestand', art: 'fundamentart',
+  x: 'fundament x (quer)', y: 'fundament y (längs)', t: 'fundament z (tiefe)',
+  massnahme: 'massnahme', ersatz: 'ersetzt durch nr. (neubau)',
+  rueckbau: 'rückbau bis unter terrain (leer = vollständig)', bem: 'bemerkungen',
+};
+function _impV4Abbruch(wb, t) {
+  const ws = wb.Sheets['ABBRUCH'];
+  if (!ws) return [];
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+  const nh = s => typeof s === 'string' ? t(s).toLowerCase().replace(/\s+/g, ' ').trim() : '';
+  const kopf = rows.findIndex(r => r && r.some(c => nh(c) === 'nr. bestand'));
+  if (kopf < 0) return [];
+  const idx = {};
+  rows[kopf].forEach((c, i) => { const k = Object.keys(_V4_ABBRUCH).find(x => _V4_ABBRUCH[x] === nh(c)); if (k && idx[k] === undefined) idx[k] = i; });
+  const aus = [];
+  rows.slice(kopf + 2).forEach(r => {
+    if (!r) return;
+    const z = {};
+    Object.entries(idx).forEach(([k, i]) => { const v = r[i]; z[k] = (v == null || v === '') ? null : (typeof v === 'string' ? v.trim() : v); });
+    if (z.nr == null && z.km == null) return;
+    aus.push(z);
+  });
+  return aus;
+}
+
 function _impSpaltenMapping(rows) {
   // Nur echte Header-Zeilen werden gescannt — kein falsches Matching auf Titel-
   // oder Datenzellen. Header-Zeilen werden anhand eindeutiger Zellwerte gefunden.
@@ -486,9 +692,12 @@ function _impSpaltenMapping(rows) {
     nAchse:      _ci('n-achse',                   10),
     zAchse:      _ci('z-achse',                   11),
     neigung:     _ciPart('neigung',               12),
-    uscs:        _ci('typ uscs',                  13),
+    // V4.0 schreibt «USCS- Klassifi- kation» und «Reibungs- winkel» — ohne
+    // diese Varianten fiel die Zuordnung auf feste Spalten, die dort verschoben
+    // sind (USCS las die Ausrichtungs-Bezeichnung, φ las USCS).
+    uscs:        _ci('typ uscs', null) ?? _ciPart('uscs-', 13),
     bkMe:        _ci('me-wert',                   14),
-    bkPhi:       _ciPart('reibungswinkel',         15),
+    bkPhi:       _ciPart('reibungswinkel', null) ?? _ciPart('reibungs- winkel', 15),
     bkGamma:     _ciPart('raumlast',               16),
     bkC:         _ciPart('kohäsion',               17),
     gwsp:        _ciPart('gwsp',                   18),
@@ -503,7 +712,8 @@ function _impSpaltenMapping(rows) {
     bemerkung:   _ci('bemerkungen', null) ?? _grp('bemerkungen sbb', 'bemerkungen') ?? 25,
     // Nur in der neueren ELFF-Fassung — fehlen sie, bleiben sie null und der
     // Import verhält sich wie bisher.
-    spezGruppe:  _grp('spezialgruppe'),
+    // V4.0 führt die Spalte in Zeile 7 statt in der Gruppenzeile.
+    spezGruppe:  _grp('spezialgruppe') ?? _ci('spezialgruppe', null),
     // Zusatzspalten der Bearbeitung (Zeile 8). Sie werden als lesbarer Zusatz
     // an die Bemerkung gehängt; label = Überschrift aus der Liste.
     zusatz: [
@@ -511,7 +721,9 @@ function _impSpaltenMapping(rows) {
       ['zulässige reduktion',  'Zulässige Reduktionen'],
       ['effektivlasten',       'Effektivlasten gemäss'],
       ['bemerkungen f.',       null],   // «Bemerkungen F. Preisig AG» — Überschrift übernehmen
+      ['bemerkungen statik',   'Bemerkungen Statik'],       // V4.0
       ['hammerschlagsrecht',   'Hammerschlagsrecht nötig'],
+      ['hinweis / prüfpunkt',  'Hinweis'],                  // V4.0
     ].map(([teil, label]) => {
       const i = _ciPart(teil, null);
       if (i === null) return null;
@@ -557,8 +769,26 @@ async function _importFundamentlisteFromBuffer(buffer) {
       const gwNumToEnum    = _gwNumToEnum;
       const uscsToBodentyp = _uscsToBodentyp;
 
+      // Überschriften auf Deutsch zurückführen (V4.0 mit Sprachwahl, sonst
+      // unverändert) — nur die Kopfzeilen, nie die Daten.
+      const _t = _impUebersetzer(wb);
+      const _ersteDaten = rows.findIndex(r => r && typeof r[0] === 'number' && r[0] > 0);
+      const rowsKopf = rows.map((r, i) => (i < (_ersteDaten < 0 ? 20 : _ersteDaten) && r) ? r.map(_t) : r);
+
       // Spaltenindizes ermitteln (siehe _impSpaltenMapping)
-      const COL = _impSpaltenMapping(rows);
+      const COL = _impSpaltenMapping(rowsKopf);
+
+      // ── Fundamentliste V4.0: Kennwerte-Spalten und Typentabelle ──
+      const _v4Zeile = rowsKopf.findIndex((r, i) => i < 20 && r &&
+        r.some(c => typeof c === 'string' && c.toLowerCase().trim() === 'fundamenttyp (ausführung)'));
+      const V4K     = _v4Zeile >= 0 ? _impV4Spalten(ws, rowsKopf, _v4Zeile, s => s) : null;
+      const V4TYPEN = V4K ? _impV4Typen(wb, _t) : new Map();
+      // V4.0 führt Mass a und Lichte Weite in cm (Einheitenzeile), die App in m
+      const _einheit = idx => rowsKopf.slice(0, 20).some(r => r && typeof r[idx] === 'string' && /^\[\s*cm\s*\]$/i.test(r[idx].trim()));
+      const _cmMassA = _einheit(COL.massA), _cmLW = _einheit(COL.lichteWeite);
+      const _inM = (v, cm) => (cm && typeof v === 'number') ? Math.round(v) / 100 : v;
+      const _v4SpezDaten = {};   // Bibliotheksname → Kennwerte (für Anlage / Aktualisierung)
+      let   _v4Offen = 0;        // Positionen mit noch offenem «je Mast»
 
       // ── Datenpositionen: Spalte A ist positive Dezimalzahl (km-Wert) ──
       const dataRows = rows.filter(r => r && r[COL.km] !== null && !isNaN(parseFloat(r[COL.km])) && parseFloat(r[COL.km]) > 0);
@@ -598,6 +828,27 @@ async function _importFundamentlisteFromBuffer(buffer) {
                                  !/statik-?nachweis\s*(…|\.\.\.)/i.test(ftSpezVal);
           _nachweisVal = echterNachweis ? ftSpezVal : '';
           ftSpezVal    = gruppe;
+        }
+        // V4.0: Bibliothekstyp ist der Ausführungstyp (mit Kennwerten), sonst
+        // wie bisher die Spezialgruppe. Weicht die Zeile vom Typ der Tabelle ab,
+        // wird daraus ein eigener Typ (siehe _impV4Variante).
+        let _v4kw = null, _v4Name = '';
+        if (V4K) {
+          _v4kw = _impV4Kennwerte(r, V4K);
+          const ausf = _v4kw.var || '';
+          if (ausf) {
+            const typ = V4TYPEN.get(ausf);
+            _v4Name = _impV4Variante(ausf, _v4kw, typ);
+            // Werte der Zeile vor die der Tabelle — leere Zellen erben den Typ
+            const zusammen = { ...(typ || {}) };
+            Object.keys(_V4_SPALTEN).forEach(k => { if (_v4kw[k] != null) zusammen[k] = _v4kw[k]; });
+            zusammen.offen = _v4kw.offen;
+            if (!_v4SpezDaten[_v4Name]) _v4SpezDaten[_v4Name] = zusammen;
+            ftSpezVal = _v4Name;
+          } else if (ftSpezVal && _v4kw.art && !_v4SpezDaten[ftSpezVal]) {
+            // Ohne Ausführungstyp: nur die Fundamentart an den Gruppentyp geben
+            _v4SpezDaten[ftSpezVal] = { art: _v4kw.art, nurArt: true };
+          }
         }
         const masttyp     = String(r[COL.masttyp] ?? '').trim();
         const nutzungsart = MAST_DATEN[masttyp] ? masttyp : '';
@@ -639,13 +890,17 @@ async function _importFundamentlisteFromBuffer(buffer) {
         if (noNeigung) importVerify.neigung = true;
         if (noBoden)   importVerify.boden   = true;
         if (ftSpezVal) importVerify.spezial = true;
+        if (_v4kw && _v4kw.offen.length) { importVerify.kennwerte = true; _v4Offen++; }
 
         // ── Fundamenttyp: Standard oder Spezial ─────────────────────────────
         // Spezial wenn Spalte ftSpez einen Wert enthält (z.B. Plannummer, Typname)
         let _ftEntry, _ftNachweisLink, _ftSpezName;
         if (ftSpezVal) {
           const spezCache = ftCache.filter(t => t.typ === 'spezial');
-          _ftEntry        = _findFtInCache(spezCache, ftSpezVal) || null;
+          // V4.0-Typnamen enthalten «(Ersatz DP1a/1.8)»: die unscharfe Suche
+          // nach Familie / Tiefe würde jede Variante auf den Grundtyp legen.
+          _ftEntry        = (_v4Name ? spezCache.find(t => t.name === ftSpezVal)
+                                     : _findFtInCache(spezCache, ftSpezVal)) || null;
           _ftSpezName     = _ftEntry?.name || ftSpezVal;
           _ftNachweisLink = _nachweisVal;
           // Kein Bibliotheks-Treffer → ID + Referenztyp für neuen Eintrag reservieren
@@ -654,8 +909,12 @@ async function _importFundamentlisteFromBuffer(buffer) {
               const slug = ftSpezVal.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 20);
               _impSpezNew[ftSpezVal] = `ft_imp_${slug}_${_impTs}${_impCnt++}`;
             }
-            if (refFamilie && !_impSpezRefTyp[ftSpezVal]) {
-              _impSpezRefTyp[ftSpezVal] = refFamilie;
+            // V4.0: «(Ersatz DP2a/2.0)» im Typnamen nennt den Referenztyp genauer
+            // als der Masttyp (Ankerfundamente stehen an Masten aller Art).
+            const _ersatz = (_v4Name.match(/Ersatz\s+([A-Z]{2}\d+[a-z]?)/) || [])[1];
+            const _ref = (_ersatz && _impFamilien.includes(_ersatz)) ? _ersatz : refFamilie;
+            if (_ref && !_impSpezRefTyp[ftSpezVal]) {
+              _impSpezRefTyp[ftSpezVal] = _ref;
             }
           }
         } else {
@@ -694,10 +953,10 @@ async function _importFundamentlisteFromBuffer(buffer) {
           masttyp:     masttyp,
           gleis:       String(r[COL.gleis]       ?? ''),
           ueberhohung: r[COL.ueberhohung] ?? null,
-          massA:       r[COL.massA]       ?? null,
+          massA:       _inM(r[COL.massA], _cmMassA) ?? null,
           hkgl:        r[COL.hkgl]        ?? null,
           ausrichtung: r[COL.ausrichtung] ?? null,
-          lichteWeite: r[COL.lichteWeite] ?? null,
+          lichteWeite: _inM(r[COL.lichteWeite], _cmLW) ?? null,
           rs:          coordObj,
           rks:         coordObj,
           z:           r[COL.zAchse] ?? null,
@@ -734,6 +993,66 @@ async function _importFundamentlisteFromBuffer(buffer) {
         };
       });
 
+      // ── V4.0: Blatt ABBRUCH ──────────────────────────────────────────────
+      // «Abbruch & Neubau» mit gefundener Neubau-Nr.: Die App führt Abbruch und
+      // Neubau als EINE Position (Massnahme «abbruch»). Die Position aus der
+      // LISTE bekommt deshalb Bestand + Massnahme und die Angaben zum alten
+      // Fundament in die Bemerkung — eine zweite Position würde den Neubau
+      // doppelt zählen. Ersatzlos oder ohne gefundene Nr.: eigene Position
+      // «Abbruch» (abbruch-nur).
+      let _abbZugeordnet = 0, _abbEigen = 0, _abbOhneNeubau = 0;
+      if (V4K) {
+        const fz = v => (typeof v === 'number' ? v.toFixed(2) : v);
+        const mastZuId = {};
+        newPairs.forEach(p => { if (p.mast && !mastZuId[p.mast]) mastZuId[p.mast] = p.id; });
+        let nextId = newPairs.length;
+        _impV4Abbruch(wb, _t).forEach(a => {
+          const masse = [a.x, a.y, a.t].some(v => v != null)
+            ? `Abmessungen x / y / z: ${[a.x, a.y, a.t].map(v => v == null ? '?' : fz(v)).join(' / ')} m` : '';
+          const notiz = [
+            'Bestehendes Fundament' + (a.nr != null ? ' Nr. ' + a.nr : '') + (a.masttyp ? ' (' + a.masttyp + ')' : ''),
+            a.ft  ? 'Fundamenttyp Bestand: ' + a.ft : '',
+            a.art ? 'Fundamentart: ' + a.art : '',
+            masse,
+            a.rueckbau != null ? 'Rückbau bis ' + fz(a.rueckbau) + ' m unter Terrain' : 'Rückbau vollständig',
+            a.bem ? 'Bemerkung Abbruch: ' + a.bem : '',
+          ].filter(Boolean).join('\n');
+          const mitNeubau = /neubau/i.test(String(a.massnahme || ''));
+          const ziel = mitNeubau && a.ersatz != null ? mastZuId[String(a.ersatz)] : null;
+          if (ziel) {
+            const bp = newBP[ziel];
+            bp.bestand   = 'bestand';
+            bp.massnahme = 'abbruch';
+            bp.bemerkung = [bp.bemerkung, notiz].filter(Boolean).join('\n');
+            _abbZugeordnet++;
+            return;
+          }
+          if (mitNeubau) _abbOhneNeubau++;
+          const id = ++nextId;
+          const e = Math.round(parseFloat(a.e) || 0), n = Math.round(parseFloat(a.n) || 0);
+          const koord = (e > 2400000 && e < 2900000 && n > 1000000 && n < 1400000) ? { e, n } : { e: 0, n: 0 };
+          const zv = a.z != null ? parseFloat(a.z) : NaN;
+          newPairs.push({
+            id, _objType: 'fundament',
+            km_rs: parseFloat(a.km) || 0, km_rks: parseFloat(a.km) || 0,
+            mast: String(a.nr ?? ''), masttyp: String(a.masttyp ?? ''), gleis: String(a.gleis ?? ''),
+            ueberhohung: null, massA: null, hkgl: null, ausrichtung: null, lichteWeite: null,
+            rs: koord, rks: koord, z: a.z ?? null,
+            _phase: 'bauprojekt', bezeichnung: '', tag: 'T1', tiefe: 5,
+            zugang: '', strecke: '', streckennr: '',
+          });
+          newBP[id] = {
+            bestand: 'bestand', massnahme: 'abbruch-nur',
+            fundtyp: '', ftProfilId: '', nachweisLink: '', vfk: false,
+            bemerkung: mitNeubau
+              ? notiz + '\nNeubau Nr. ' + (a.ersatz ?? '?') + ' nicht in der LISTE gefunden — Zuordnung prüfen'
+              : notiz,
+            ...(isNaN(zv) ? {} : { fundkopf_mueM: parseFloat(zv.toFixed(1)) }),
+          };
+          _abbEigen++;
+        });
+      }
+
       // ── Neu importierte Spezialtypen in die FT-Bibliothek eintragen ──────────
       // Für jeden unbekannten Code (B3, C3, LSP …) wird ein minimaler Eintrag angelegt.
       // Der Benutzer kann später Name, Beschreibung und Parameter ergänzen.
@@ -761,6 +1080,28 @@ async function _importFundamentlisteFromBuffer(buffer) {
           }
         }
         if (ftChanged) saveFtProfile(ftList);
+      }
+
+      // ── V4.0: Kennwerte in die Bibliothekstypen schreiben ──────────────────
+      // Die Liste ist hier die Quelle: auch ein schon vorhandener gleichnamiger
+      // Typ übernimmt die Masse der Liste (ein erneuter Import nach einer
+      // Änderung der Typentabelle soll ankommen). Nur die Fundamentart allein
+      // (Positionen ohne Ausführungstyp) überschreibt keine eigene Angabe.
+      let _v4Aktualisiert = 0;
+      if (Object.keys(_v4SpezDaten).length) {
+        const ftList = loadFtProfile();
+        Object.entries(_v4SpezDaten).forEach(([name, kw]) => {
+          const t = ftList.find(x => x.typ === 'spezial' && x.name === name);
+          if (!t) return;
+          if (kw.nurArt) {
+            const art = _V4_ART[String(kw.art).toLowerCase().trim()];
+            if (art && (!t.fundamentArt || t.fundamentArt === 'sonstige')) t.fundamentArt = art;
+            return;
+          }
+          Object.assign(t, _impV4FtFelder(kw));
+          if (!_impSpezNew[name]) _v4Aktualisiert++;
+        });
+        saveFtProfile(ftList);
       }
 
       // Sicherheitsnetz: Zuweisungen auf nicht (mehr) vorhandene FT-Eintraege
@@ -797,6 +1138,7 @@ async function _importFundamentlisteFromBuffer(buffer) {
       const importTs = Date.now();
       Object.entries(newBP).forEach(([idStr, bp]) => {
         if (bp.importVerify?.boden) return;
+        if (bp.massnahme === 'abbruch-nur') return;   // reiner Abbruch (V4.0): kein Baugrund
         const gwEnum = gwNumToEnum(bp.bkGrundwasser);
         const key = _bgKey(bp.bkBodentyp, bp.bkUscs, bp.bkMe, bp.bkPhi, bp.bkGamma, bp.bkC, gwEnum);
         let profilId = bgDedup[key];
@@ -874,6 +1216,15 @@ async function _importFundamentlisteFromBuffer(buffer) {
         ? `\n\nZu verifizieren: ${warnParts.join(', ')}\n   (im Bauprogramm orange markiert)`
         : '';
       const bgMsg = newProfCount > 0 ? `\n${newProfCount} Baugrundprofil(e) erstellt.` : '';
+      const v4Teile = [];
+      if (V4K) {
+        const nTypen = Object.values(_v4SpezDaten).filter(k => !k.nurArt).length;
+        if (nTypen) v4Teile.push(`${nTypen} Spezialtyp(en) mit Kennwerten` + (_v4Aktualisiert ? ` (${_v4Aktualisiert} aktualisiert)` : ''));
+        if (_v4Offen) v4Teile.push(`${_v4Offen} Position(en) mit offenem «je Mast»`);
+        if (_abbZugeordnet) v4Teile.push(`${_abbZugeordnet} Abbruch dem Neubau zugeordnet`);
+        if (_abbEigen) v4Teile.push(`${_abbEigen} reine Abbruch-Position(en)` + (_abbOhneNeubau ? `, davon ${_abbOhneNeubau} ohne gefundene Neubau-Nr.` : ''));
+      }
+      const v4Msg = v4Teile.length ? '\n' + v4Teile.join('\n') : '';
 
       // Projektmetadaten übernehmen
       if (projName) {
@@ -901,7 +1252,7 @@ async function _importFundamentlisteFromBuffer(buffer) {
       // unter der neuen Phase stehen — deshalb hier gezielt zurueck.
       if (!viewErlaubt(currentOverviewView, 'bauprojekt')) setOverviewView('karten');
       renderCards();
-      ui.toast(`Import abgeschlossen: ${newPairs.length} Positionen ${replace ? 'ersetzt' : 'hinzugefügt'}.${bgMsg}${warnMsg}`, 'erfolg');
+      ui.toast(`Import abgeschlossen: ${newPairs.length} Positionen ${replace ? 'ersetzt' : 'hinzugefügt'}.${bgMsg}${v4Msg}${warnMsg}`, 'erfolg');
     } catch(err) {
       ui.toast('Fehler beim Lesen der Fundamentliste:\n' + err.message, 'fehler');
       console.error(err);
