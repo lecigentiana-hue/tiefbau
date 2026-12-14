@@ -352,3 +352,33 @@ Gepruefte Quellen und Ergebnis, damit die Abklaerung nicht wiederholt wird:
 **Entscheid:** vorerst nicht gebaut. Ein Alarm mit Vibration wuerde eine
 Genauigkeit vortaeuschen, die die Datenlage nicht hergibt. Die Sicherung im
 Gleisbereich bleibt beim Sicherheitswaerter.
+
+---
+
+## Import: neuere ELFF-Fundamentliste (2026-12-14)
+
+Die Fundamentlisten aus ELFF 2025/26 (z. B. FS19 O701 TP1/TP2) weichen von der
+älteren Vorlage ab. `_impSpaltenMapping` erkennt beide:
+
+| | ältere Vorlage | neuere Fassung |
+|---|---|---|
+| Spalte U | «Spezial Fundament» | VFK («Nein / Non / No») |
+| Spezialtyp | Spalte U | Spalte **«Spezialgruppe»** (nur in Zeile 6, Gruppenzeile) |
+| «Fundamenttyp Spezial» (AB) | — | fast immer Vorgabetext «Spezialfundament… gem. Statik-Nachweis…» oder `#REF!` → nur echte Angaben werden `nachweisLink` |
+| Bemerkung | Spalte Z | «Bemerkungen SBB» (Zeile 6) |
+| Zusatzspalten | — | Standardlasten J/N, zulässige Reduktionen, Effektivlasten gemäss, Bemerkungen F. Preisig AG, Hammerschlagsrecht → als Zeilen «Überschrift: Wert» an die Bemerkung |
+
+Regel: Gibt es die Spalte «Spezialgruppe», ist eine Position genau dann Spezial,
+wenn dort etwas steht (die Liste zählt selbst so: «Anz. Fundamenttyp Spezial»).
+Der Standardtyp bleibt als `refFamilie` erhalten.
+
+Export schreibt in «Fundamenttyp Spezial» jetzt den Nachweis **oder** den Namen
+des Spezialtyps — sonst ging ein Spezialfundament ohne Nachweis beim
+Wiedereinlesen verloren. Vorher las der Import auch den App-eigenen Export nicht
+richtig (Kopfzeile ohne «Spezial Fundament» → feste Spaltennummern).
+
+Referenztest: ältere Vorlage byteidentisch zum Stand vorher; Rundlauf
+Import → Export → Import für TP1/TP2 ohne Abweichung beim Fundamenttyp.
+
+Auffällig in den Listen (nicht vom Import korrigiert): γ'k steht durchgehend 0,
+c'k 18/19 — vermutlich vertauscht; bitte in der Liste prüfen.

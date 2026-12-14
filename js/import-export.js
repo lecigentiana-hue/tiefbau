@@ -192,7 +192,10 @@ function exportFundamentliste() {
       isFtSpezial(bp.fundtyp) ? (getBpRefFamilie(bp) || '') : (bp.fundtyp || ''), // U:20 Fundamenttyp Standard (bei Spezial: Referenz-Familie)
       ft?.vfkZeichnungsNr || '',   // V:21 Zeichnungs-Nr.
       '',                          // W:22 Schrauben Artikel-Nr.
-      bp.nachweisLink || '',       // X:23 Fundamenttyp Spezial
+      // X:23 Fundamenttyp Spezial — Nachweis, sonst der Name des Spezialtyps.
+      // Ohne den Namen ging ein Spezialfundament ohne Nachweisangabe (so kommt
+      // es aus der neueren ELFF-Liste) beim Wiedereinlesen verloren.
+      bp.nachweisLink || (isFtSpezial(bp.fundtyp) ? bp.fundtyp : ''),
       '',                          // Y:24
       bp.bemerkung  || '',         // Z:25 Bemerkungen
       todayISO,                    // AA:26 Letzte Änderung Datum
@@ -404,6 +407,25 @@ function importFundamentliste(input) {
 // Robust gegen manuell eingefuegte Spalten: es werden nur echte Header-Zeilen
 // gescannt (erkannt an eindeutigen Zellwerten), nicht Titel- oder Datenzellen.
 // Eingabe: rows (Sheet als Array-of-Arrays). Rueckgabe: Spaltenindizes je Feld.
+// Bemerkung einer Position: Bemerkungsspalte plus die Zusatzspalten der
+// neueren ELFF-Fassung (Standardlasten, Reduktionen, Effektivlasten, …), je als
+// eigene Zeile «Überschrift: Wert». Ohne Zusatzspalten genau wie bisher.
+function _impBemerkung(r, COL) {
+  const basis = r[COL.bemerkung] != null ? String(r[COL.bemerkung]) : '';
+  if (!COL.zusatz || !COL.zusatz.length) return basis;
+  const zeilen = [];
+  COL.zusatz.forEach(z => {
+    const teile = [r[z.idx], z.folge !== null ? r[z.folge] : null]
+      .map(v => v != null ? String(v).replace(/\s+/g, ' ').trim() : '')
+      .filter(v => v && !/^[-–—]+$/.test(v));
+    if (!teile.length) return;
+    const text = teile.join(' — ');
+    // Wiederholt der Wert die Überschrift schon («Effektivlasten gemäss Gruppe …»), nicht doppeln
+    zeilen.push(text.toLowerCase().startsWith(z.label.toLowerCase()) ? text : z.label + ': ' + text);
+  });
+  return [basis.trim(), ...zeilen].filter(Boolean).join('\n');
+}
+
 function _impSpaltenMapping(rows) {
   // Nur echte Header-Zeilen werden gescannt — kein falsches Matching auf Titel-
   // oder Datenzellen. Header-Zeilen werden anhand eindeutiger Zellwerte gefunden.
@@ -411,9 +433,14 @@ function _impSpaltenMapping(rows) {
   // Primäre Header-Zeile: enthält BEIDE Bezeichnungen in derselben Zeile —
   // "Fundamenttyp Standard" (evtl. mit Zusatz) UND "Spezial Fundament" (Spalte U).
   // Nur die eigentliche Header-Zeile 7 erfüllt beide Bedingungen gleichzeitig.
+  //
+  // Neuere ELFF-Fassungen (2025/26) schreiben statt «Spezial Fundament» die
+  // Überschrift «Fundamenttyp Spezial» (Spalte AB); in Spalte U steht dort der
+  // VFK. Ohne diese Variante fand der Import keine Kopfzeile, fiel auf feste
+  // Spaltennummern zurück und las den VFK («Nein / Non / No») als Spezialtyp.
   const _hdrA = rows.find(r => r &&
     r.some(c => _nh(c).includes('fundamenttyp standard')) &&
-    r.some(c => _nh(c).includes('spezial fundament')));
+    r.some(c => _nh(c).includes('spezial fundament') || _nh(c).includes('fundamenttyp spezial')));
   // Sub-Header-Zeile: enthält gleichzeitig 'Km' und 'E-Achse'
   const _hdrB = rows.find(r => r && r.some(c => _nh(c) === 'km') && r.some(c => _nh(c) === 'e-achse'));
   // Spalten-Karte aufbauen: normierter Zelltext → Spalten-Index
@@ -423,6 +450,13 @@ function _impSpaltenMapping(rows) {
     if (!hr) return;
     hr.forEach((v, i) => { const k = _nh(v); if (k && !(_colMap[k] !== undefined)) _colMap[k] = i; });
   });
+  // Gruppenzeile (Zeile 6, erkannt an «Baugrundeigenschaften»): In der neueren
+  // ELFF-Fassung stehen «Bemerkungen SBB» und «Spezialgruppe» nur dort. Eigene
+  // Karte, damit sie die Zuordnung aus Zeile 7/8 nie überschreibt.
+  const _hdrG = rows.find(r => r && r.some(c => _nh(c) === 'baugrundeigenschaften'));
+  const _grpMap = {};
+  if (_hdrG) _hdrG.forEach((v, i) => { const k = _nh(v); if (k && _grpMap[k] === undefined) _grpMap[k] = i; });
+  const _grp = (...keys) => { for (const k of keys) if (_grpMap[_nh(k)] !== undefined) return _grpMap[_nh(k)]; return null; };
   // Exakte Suche mit Fallback auf fixen Index
   const _ci = (key, fallback) => _colMap[_nh(key)] ?? fallback;
   // Partielle Suche: gibt ersten Eintrag zurück dessen Key den Suchstring enthält
@@ -466,7 +500,28 @@ function _impSpaltenMapping(rows) {
       ['spezial fundament', 'fundamenttyp spezial', 'spezialfundament', 'spezialtyp', 'spezial-typ', 'ft spezial', 'spez.'],
       (COL.ftStd ?? 21) - 1
     ); },
-    bemerkung:   _ci('bemerkungen',                25),
+    bemerkung:   _ci('bemerkungen', null) ?? _grp('bemerkungen sbb', 'bemerkungen') ?? 25,
+    // Nur in der neueren ELFF-Fassung — fehlen sie, bleiben sie null und der
+    // Import verhält sich wie bisher.
+    spezGruppe:  _grp('spezialgruppe'),
+    // Zusatzspalten der Bearbeitung (Zeile 8). Sie werden als lesbarer Zusatz
+    // an die Bemerkung gehängt; label = Überschrift aus der Liste.
+    zusatz: [
+      ['standardlasten',       'Standardlasten'],
+      ['zulässige reduktion',  'Zulässige Reduktionen'],
+      ['effektivlasten',       'Effektivlasten gemäss'],
+      ['bemerkungen f.',       null],   // «Bemerkungen F. Preisig AG» — Überschrift übernehmen
+      ['hammerschlagsrecht',   'Hammerschlagsrecht nötig'],
+    ].map(([teil, label]) => {
+      const i = _ciPart(teil, null);
+      if (i === null) return null;
+      const kopf = _hdrB ? String(_hdrB[i] ?? '').replace(/\s+/g, ' ').trim() : '';
+      // Eine Folgespalte ohne eigene Überschrift gehört zur selben (verbundenen)
+      // Zelle — so steht bei «Effektivlasten gemäss» der Text oft eine Spalte weiter.
+      const folge = _hdrB && (_hdrB[i + 1] == null || _hdrB[i + 1] === '') &&
+                    !(_hdrA && _hdrA[i + 1]) ? i + 1 : null;
+      return { idx: i, folge, label: label || kopf };
+    }).filter(Boolean),
   };
 
   return COL;
@@ -530,7 +585,20 @@ async function _importFundamentlisteFromBuffer(buffer) {
         const ftStdName  = normFt(r[COL.ftStd]);
         const _ftSpezRaw = r[COL.ftSpez] != null ? String(r[COL.ftSpez]).trim() : '';
         // Platzhalter ("-", "—", "–") gelten als leer — Einsatzbedingungen erfüllt
-        const ftSpezVal  = /^[-–—]+$/.test(_ftSpezRaw) ? '' : _ftSpezRaw;
+        let ftSpezVal  = /^[-–—]+$/.test(_ftSpezRaw) ? '' : _ftSpezRaw;
+        // Neuere ELFF-Fassung: Spalte «Fundamenttyp Spezial» trägt fast überall
+        // den Vorgabetext «Spezialfundament… gem. Statik-Nachweis…» (auch bei
+        // Standardfundamenten) oder einen Excel-Fehler wie #REF!. Massgebend ist
+        // dort die Spalte «Spezialgruppe» — die Liste zählt selbst genau diese
+        // Zeilen als «Anz. Fundamenttyp Spezial».
+        let _nachweisVal = ftSpezVal;
+        if (COL.spezGruppe !== null) {
+          const gruppe = r[COL.spezGruppe] != null ? String(r[COL.spezGruppe]).trim() : '';
+          const echterNachweis = ftSpezVal && !/^#[A-Z0-9\/]+[!?]?$/i.test(ftSpezVal) &&
+                                 !/statik-?nachweis\s*(…|\.\.\.)/i.test(ftSpezVal);
+          _nachweisVal = echterNachweis ? ftSpezVal : '';
+          ftSpezVal    = gruppe;
+        }
         const masttyp     = String(r[COL.masttyp] ?? '').trim();
         const nutzungsart = MAST_DATEN[masttyp] ? masttyp : '';
         const refFromMast = getMasttypRefTyp(masttyp);
@@ -579,7 +647,7 @@ async function _importFundamentlisteFromBuffer(buffer) {
           const spezCache = ftCache.filter(t => t.typ === 'spezial');
           _ftEntry        = _findFtInCache(spezCache, ftSpezVal) || null;
           _ftSpezName     = _ftEntry?.name || ftSpezVal;
-          _ftNachweisLink = ftSpezVal;
+          _ftNachweisLink = _nachweisVal;
           // Kein Bibliotheks-Treffer → ID + Referenztyp für neuen Eintrag reservieren
           if (!_ftEntry) {
             if (!_impSpezNew[ftSpezVal]) {
@@ -658,7 +726,7 @@ async function _importFundamentlisteFromBuffer(buffer) {
           refFamilie,
           nutzungsart,
           nachweisLink:  _ftNachweisLink,
-          bemerkung:     r[COL.bemerkung] != null ? String(r[COL.bemerkung]) : '',
+          bemerkung:     _impBemerkung(r, COL),
           vfk:           false,
           ...(validZ ? { fundkopf_mueM: parseFloat(zVal.toFixed(1)) } : {}),
           ...(sohleFromZ !== null ? { sohle_mueM: sohleFromZ } : {}),
