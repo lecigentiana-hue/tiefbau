@@ -35,6 +35,9 @@
                laesst neue Module ungecacht.
      version   version.js als einzige Versionsquelle vorhanden und von
                index.html sowie sw.js gelesen.
+     dialoge   Native alert()/confirm()/prompt(). Sie blockieren die Seite,
+               lassen sich nicht gestalten und brechen in der installierten
+               PWA teils ab — stattdessen ui.toast / ui.confirm / ui.prompt.
    ============================================================ */
 
 'use strict';
@@ -273,6 +276,34 @@ if (aktiv('version')) {
     if (/CACHE_VERSION\s*=\s*'/.test(lies(P('sw.js')))) fehler('version', 'sw.js definiert eine eigene CACHE_VERSION — es darf nur eine Versionsquelle geben');
     if (!fehlerZahl) ok('version', 'einzige Versionsquelle: ' + treffer[1]);
   }
+}
+
+/* ── dialoge ──────────────────────────────────────────────── */
+if (aktiv('dialoge')) {
+  // Kommentare und Zeichenketten ausblenden, damit erklaerender Text und
+  // Meldungen wie 'confirm(' nicht zaehlen; Methodenaufrufe (ui.confirm,
+  // window.confirm ist auch nativ!) und Definitionen (function prompt) trennen.
+  const ohneText = src => src
+    .replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '))
+    .replace(/(^|[^:\\])\/\/.*$/gm, (m, a) => a + ' '.repeat(m.length - a.length))
+    .replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g, m => m.replace(/[^\n]/g, ' '));
+  const quellen = skriptQuellen().concat(
+    [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => ['index.html', m[1]]));
+  let treffer = 0;
+  for (const [datei, src] of quellen) {
+    const rein = ohneText(src);
+    for (const m of rein.matchAll(/(^|[^.\w$])((?:window\.)?(alert|confirm|prompt))\s*\(/g)) {
+      const davor = rein.slice(Math.max(0, m.index - 12), m.index + m[1].length);
+      if (/function\s*$/.test(davor)) continue;
+      // Begruendete Ausnahme: Marke «dialog-ok» im Kommentar derselben Zeile
+      const zeile = src.split('\n')[rein.slice(0, m.index).split('\n').length - 1] || '';
+      if (/dialog-ok/.test(zeile)) continue;
+      treffer++;
+      fehler('dialoge', datei + ':' + rein.slice(0, m.index).split('\n').length + ' natives ' + m[3]
+        + '() — ui.' + (m[3] === 'alert' ? 'toast' : m[3]) + ' verwenden');
+    }
+  }
+  if (!treffer) ok('dialoge', 'keine nativen alert/confirm/prompt');
 }
 
 /* ── Abschluss ────────────────────────────────────────────── */

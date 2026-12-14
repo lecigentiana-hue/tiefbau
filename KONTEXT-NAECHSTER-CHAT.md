@@ -441,5 +441,16 @@ sowie das Ablegen einer .xlsx/.xlsm/.xls irgendwo auf der App.
 - Drag-and-drop in der Capture-Phase und nur für Dateien (`types` enthält
   'Files'): die Sidebar-Sortierung fängt sonst jedes drop ab; interne
   Zieh-Vorgänge bleiben unberührt. Ablagehinweis `.fl-drop-hinweis` (bausteine.css).
-- Der native `prompt()` beim «Neues Projekt»-Import ist damit weg (zwei weitere
-  `prompt()` in projekt-einstellungen.js bestehen noch).
+- Der native `prompt()` beim «Neues Projekt»-Import ist damit weg.
+
+## Keine nativen Dialoge mehr (v276)
+
+- `ui.prompt(msg, vorgabe, { ok, abbrechen })` in index.html, neben `ui.toast` und
+  `ui.confirm`. Gibt ein Promise zurück: den Text, oder `null` bei Abbrechen/Esc.
+  Genutzt in `createNewProject` und `projektImportJson`.
+- Der Speicherfehler im store-Layer meldet sich per `ui.toast(..., 'fehler', 15000)`.
+  Nur wenn `ui` noch nicht existiert (Fehler beim Start), bleibt `alert()` als Rückfall.
+- Neue Prüfung `[dialoge]` in werkzeuge/pruefen.js: meldet `alert(`, `confirm(` und
+  `prompt(` in js/*.js und in den Skripten von index.html. Eine begründete
+  Ausnahme bekommt den Kommentar `// dialog-ok: <Grund>` in derselben Zeile.
+  Selbsttest-Fall 9 deckt die Prüfung ab.

@@ -55,8 +55,8 @@ async function switchProject(id) {
 }
 
 async function createNewProject() {
-  const name = prompt('Name des neuen Projekts:', 'Neues Projekt');
-  if (!name || !name.trim()) return;
+  const name = await ui.prompt('Name des neuen Projekts:', 'Neues Projekt', { ok: 'Anlegen' });
+  if (!name) return;
   const projects = loadProjectsMeta();
   const id = genProjectId();
   projects.push({ id, name: name.trim(), createdAt: new Date().toISOString() });
@@ -168,8 +168,8 @@ function projektImportJson(input) {
       return;
     }
     const anzFotos = Object.keys(paket.fotos || {}).length;
-    const name = prompt('Name für das importierte Projekt:', paket.projekt?.name || 'Importiertes Projekt');
-    if (!name || !name.trim()) return;
+    const name = await ui.prompt('Name für das importierte Projekt:', paket.projekt?.name || 'Importiertes Projekt', { ok: 'Importieren' });
+    if (!name) return;
 
     ui.toast('Projekt wird eingelesen…');
     const neueId = genProjectId();

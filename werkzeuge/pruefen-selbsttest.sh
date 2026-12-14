@@ -83,6 +83,11 @@ perl -0pi -e "s/(const CACHE_NAME)/const CACHE_VERSION = 'v99';\n\$1/" sw.js
 ergebnis "eigene CACHE_VERSION in sw.js" 'FEHLER.*\[version\]'
 zurueck
 
+# 9. Nativer Dialog statt ui.toast/ui.confirm/ui.prompt
+perl -0pi -e 's/(function appReload\(\) \{)/$1 alert("x");/' index.html
+ergebnis "nativer alert()" 'FEHLER.*\[dialoge\].*alert'
+zurueck
+
 echo ""
 echo "--- Abschluss: Original wieder sauber? ---"
 node werkzeuge/pruefen.js --leise; echo "Rueckgabewert: $?"
