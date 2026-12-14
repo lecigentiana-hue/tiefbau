@@ -396,10 +396,205 @@ function importFundamentliste(input) {
   const file = input.files[0];
   if (!file) return;
   input.value = '';
-  const reader = new FileReader();
-  reader.onload = e => _importFundamentlisteFromBuffer(e.target.result);
-  reader.readAsArrayBuffer(file);
+  flImportDialog(file, { ziel: 'aktiv' });
 }
+
+// ── Import-Dialog: neues Projekt oder vorhandenes (ersetzen / ergänzen) ─────
+// Einziger Weg in den Fundamentlisten-Import: Knöpfe im Projekt-Modal und
+// Ablegen einer Datei per Drag-and-drop führen beide hierher.
+const FL_DATEI_RE = /\.(xlsx|xlsm|xls)$/i;
+
+function _flDateiLesen(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload  = e => resolve(e.target.result);
+    r.onerror = () => reject(r.error);
+    r.readAsArrayBuffer(file);
+  });
+}
+
+// Projektname aus Zeile 1 der LISTE (wie der Import selbst), sonst Dateiname
+function _flVorschlagName(buffer, file) {
+  try {
+    const wb = XLSX.read(buffer, { type: 'array', sheetRows: 3 });
+    const ws = wb.Sheets[wb.SheetNames.includes('LISTE') ? 'LISTE' : wb.SheetNames[0]];
+    const r0 = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null })[0] || [];
+    const n  = r0.slice(1).find(v => typeof v === 'string' && v.trim());
+    if (n) return n.trim();
+  } catch (e) { /* Vorschlag ist Komfort — Fehler zeigt erst der Import */ }
+  return file.name.replace(FL_DATEI_RE, '').replace(/[_]+/g, ' ').trim() || 'Neues Projekt';
+}
+
+// Buffer über den Reload hinweg an den Import weiterreichen (siehe init-phasen.js)
+function _flPendingSetzen(buffer, modus, nameBehalten) {
+  const u8 = new Uint8Array(buffer);
+  let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  sessionStorage.setItem('pendingFlImport', btoa(bin));
+  sessionStorage.setItem('pendingFlImportModus', modus);
+  if (nameBehalten) sessionStorage.setItem('pendingFlImportNameBehalten', '1');
+}
+
+function _flNeuesProjekt(name) {
+  const projects = loadProjectsMeta();
+  const id = genProjectId();
+  projects.push({ id, name, createdAt: new Date().toISOString() });
+  saveProjectsMeta(projects);
+  store.setItem('sp_pairs__'    + id, JSON.stringify([]));
+  store.setItem('sp_data__'     + id, JSON.stringify({}));
+  store.setItem('sp_tags__'     + id, JSON.stringify([]));
+  store.setItem('sp_tagdates__' + id, JSON.stringify({}));
+  store.setItem('sp_titel__'    + id, name);
+  return id;
+}
+
+// opts.ziel: 'aktiv' | 'neu' — welche Wahl vorausgewählt ist
+async function flImportDialog(file, opts) {
+  opts = opts || {};
+  if (!FL_DATEI_RE.test(file.name)) {
+    ui.toast('Nur Fundamentlisten (.xlsx, .xlsm, .xls) können importiert werden.', 'fehler');
+    return;
+  }
+  let buffer;
+  try { buffer = await _flDateiLesen(file); }
+  catch (e) { ui.toast('Datei konnte nicht gelesen werden:\n' + e.message, 'fehler'); return; }
+
+  const projekte  = loadProjectsMeta();
+  const vorschlag = _flVorschlagName(buffer, file);
+  const aktivHat  = (typeof PAIRS !== 'undefined' && PAIRS.length) || 0;
+
+  const wahl = await new Promise(resolve => {
+    const ov = document.createElement('div');
+    ov.className = 'fl-import-ov';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9800;display:flex;'
+      + 'align-items:center;justify-content:center;padding:20px;';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:var(--c-surface);border-radius:var(--r-lg);padding:20px;max-width:460px;width:100%;'
+      + 'box-shadow:var(--shadow-modal);font-size:var(--fs-base);color:var(--c-text);';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', 'Fundamentliste importieren');
+    const opt = (p) => `<option value="${escHtml(p.id)}"${p.id === _activeId ? ' selected' : ''}>`
+      + `${escHtml(p.name || p.id)}${p.id === _activeId ? ' (aktiv)' : ''}</option>`;
+    box.innerHTML = `
+      <div style="font-weight:700;font-size:15px;margin-bottom:4px;">Fundamentliste importieren</div>
+      <div style="font-size:12px;color:var(--c-text-muted,#6b7280);margin-bottom:14px;word-break:break-all;" data-f="datei"></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;cursor:pointer;">
+        <input type="radio" name="fl-ziel" value="neu" style="margin-top:3px;">
+        <span style="flex:1;"><b>Neues Projekt</b>
+          <input type="text" data-f="name" class="field-input" style="display:block;width:100%;margin-top:6px;box-sizing:border-box;" aria-label="Name des neuen Projekts">
+        </span>
+      </label>
+      <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;">
+        <input type="radio" name="fl-ziel" value="vorhanden" style="margin-top:3px;">
+        <span style="flex:1;"><b>In vorhandenes Projekt</b>
+          <select data-f="projekt" class="field-input" style="display:block;width:100%;margin-top:6px;box-sizing:border-box;" aria-label="Projekt">${projekte.map(opt).join('')}</select>
+          <span style="display:flex;gap:14px;margin-top:8px;font-size:13px;">
+            <label style="cursor:pointer;"><input type="radio" name="fl-modus" value="ersetzen" checked> Ersetzen</label>
+            <label style="cursor:pointer;"><input type="radio" name="fl-modus" value="ergaenzen"> Ergänzen</label>
+          </span>
+          <span data-f="info" style="display:block;font-size:11px;color:var(--c-text-muted,#6b7280);margin-top:6px;line-height:1.4;"></span>
+        </span>
+      </label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px;">
+        <button type="button" class="btn btn-secondary" data-f="abbrechen">Abbrechen</button>
+        <button type="button" class="btn btn-primary" data-f="ok">Importieren</button>
+      </div>`;
+    const $ = f => box.querySelector(`[data-f="${f}"]`);
+    $('datei').textContent = file.name;
+    $('name').value = vorschlag;
+    const zielRadios = box.querySelectorAll('input[name="fl-ziel"]');
+    const setZiel = z => zielRadios.forEach(r => { r.checked = r.value === z; });
+    setZiel(opts.ziel === 'neu' || !projekte.length ? 'neu' : 'vorhanden');
+    const info = () => {
+      const pid  = $('projekt').value;
+      const mod  = box.querySelector('input[name="fl-modus"]:checked').value;
+      const anz  = pid === _activeId ? aktivHat : (jsonParse(store.getItem('sp_pairs__' + pid) || '[]') || []).length;
+      $('info').textContent = mod === 'ersetzen'
+        ? (anz ? `Die ${anz} vorhandenen Positionen werden ersetzt (rückgängig machbar).` : 'Das Projekt ist leer.')
+        : `Die Positionen werden an die ${anz} vorhandenen angehängt.`;
+      $('ok').className = 'btn ' + (mod === 'ersetzen' && anz && box.querySelector('input[name="fl-ziel"]:checked')?.value === 'vorhanden'
+        ? 'btn-danger' : 'btn-primary');
+    };
+    $('name').addEventListener('focus', () => { setZiel('neu'); info(); });
+    $('projekt').addEventListener('focus', () => { setZiel('vorhanden'); info(); });
+    box.addEventListener('change', info);
+    info();
+    const done = w => { ov.remove(); document.removeEventListener('keydown', onKey, true); resolve(w); };
+    const ok = () => {
+      const ziel = box.querySelector('input[name="fl-ziel"]:checked')?.value;
+      if (ziel === 'neu') {
+        const name = $('name').value.trim();
+        if (!name) { $('name').focus(); ui.toast('Bitte einen Projektnamen eingeben.', 'fehler'); return; }
+        done({ ziel, name });
+      } else {
+        done({ ziel, projekt: $('projekt').value, modus: box.querySelector('input[name="fl-modus"]:checked').value });
+      }
+    };
+    const onKey = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); done(null); }
+      else if (e.key === 'Enter' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'BUTTON') { e.preventDefault(); ok(); }
+    };
+    $('abbrechen').onclick = () => done(null);
+    $('ok').onclick = ok;
+    ov.onclick = e => { if (e.target === ov) done(null); };
+    document.addEventListener('keydown', onKey, true);
+    ov.append(box);
+    document.body.appendChild(ov);
+    (opts.ziel === 'neu' ? $('name') : $('ok')).focus();
+  });
+  if (!wahl) return;
+
+  if (typeof closeProjektModal === 'function') closeProjektModal();
+  if (wahl.ziel === 'neu') {
+    const id = _flNeuesProjekt(wahl.name);
+    store.setItem(ACTIVE_PROJECT_KEY, id);
+    _flPendingSetzen(buffer, 'ersetzen', true);   // eingegebener Name gilt
+    appReload();
+  } else if (wahl.projekt !== _activeId) {
+    store.setItem(ACTIVE_PROJECT_KEY, wahl.projekt);
+    _flPendingSetzen(buffer, wahl.modus, wahl.modus === 'ergaenzen');
+    appReload();
+  } else {
+    _importFundamentlisteFromBuffer(buffer, { modus: wahl.modus, nameBehalten: wahl.modus === 'ergaenzen' });
+  }
+}
+
+// ── Drag-and-drop: Fundamentliste irgendwo auf die App ziehen ───────────────
+// Capture-Phase, damit Ablageflächen der App (z. B. Sidebar-Sortierung, die
+// jedes drop abfängt) eine Datei nicht verschlucken. Reagiert nur auf Dateien,
+// interne Zieh-Vorgänge (Gantt, Sortieren) bleiben unberührt.
+(() => {
+  const istDatei = e => Array.from(e.dataTransfer?.types || []).includes('Files');
+  let tiefe = 0, hinweis = null;
+  const zeigen = an => {
+    if (an && !hinweis) {
+      hinweis = document.createElement('div');
+      hinweis.className = 'fl-drop-hinweis';
+      hinweis.innerHTML = '<div><b>Fundamentliste hier ablegen</b><br><span>.xlsx · .xlsm · .xls</span></div>';
+      document.body.appendChild(hinweis);
+    } else if (!an && hinweis) { hinweis.remove(); hinweis = null; }
+  };
+  window.addEventListener('dragenter', e => { if (!istDatei(e)) return; tiefe++; zeigen(true); }, true);
+  window.addEventListener('dragleave', e => { if (!istDatei(e)) return; if (--tiefe <= 0) { tiefe = 0; zeigen(false); } }, true);
+  window.addEventListener('dragover', e => {
+    if (!istDatei(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+  }, true);
+  window.addEventListener('drop', e => {
+    if (!istDatei(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    tiefe = 0; zeigen(false);
+    const dateien = Array.from(e.dataTransfer.files || []);
+    if (!dateien.length) return;
+    if (document.querySelector('.fl-import-ov')) return;   // Dialog läuft schon
+    const liste = dateien.find(f => FL_DATEI_RE.test(f.name));
+    if (!liste) { ui.toast('Nur Fundamentlisten (.xlsx, .xlsm, .xls) können hier abgelegt werden.', 'fehler'); return; }
+    if (dateien.length > 1) ui.toast('Mehrere Dateien abgelegt — importiert wird nur «' + liste.name + '».');
+    flImportDialog(liste, { ziel: 'aktiv' });
+  }, true);
+})();
 
 // Kern-Logik Import — trennt FileReader-Schicht von Verarbeitungsschicht
 // damit der Buffer auch aus sessionStorage (Neues-Projekt-Flow) kommen kann
@@ -740,7 +935,10 @@ function _impSpaltenMapping(rows) {
   return COL;
 }
 
-async function _importFundamentlisteFromBuffer(buffer) {
+// opts.modus: 'ersetzen' | 'ergaenzen' — ohne Angabe wird nachgefragt
+// opts.nameBehalten: Projektname nicht aus der Liste übernehmen (neues Projekt
+//   mit eingegebenem Namen, Ergänzen eines bestehenden Projekts)
+async function _importFundamentlisteFromBuffer(buffer, opts) {
   try {
     const wb = XLSX.read(buffer, { type: 'array' });
       // Primär "LISTE"-Sheet, Fallback auf erstes Sheet
@@ -1172,9 +1370,10 @@ async function _importFundamentlisteFromBuffer(buffer) {
         bp.bgProfilId = profilId;
       });
 
-      const replace = await ui.confirm(
-        `${newPairs.length} Positionen gefunden.\n\nOK = Bestehendes ersetzen\nAbbrechen = Zu bestehendem hinzufügen`
-      );
+      const replace = opts?.modus ? opts.modus === 'ersetzen'
+        : (!PAIRS.length || await ui.confirm(
+            `${newPairs.length} Positionen gefunden.\n\nDie vorhandenen ${PAIRS.length} Positionen ersetzen oder die neuen anhängen?`,
+            { ok: 'Ersetzen', abbrechen: 'Ergänzen' }));
       pushUndo();
 
       // Baugrundprofile immer speichern (Deduplizierung berücksichtigt bestehende)
@@ -1228,7 +1427,7 @@ async function _importFundamentlisteFromBuffer(buffer) {
       const v4Msg = v4Teile.length ? '\n' + v4Teile.join('\n') : '';
 
       // Projektmetadaten übernehmen
-      if (projName) {
+      if (projName && !opts?.nameBehalten) {
         store.setItem(TITEL_KEY, projName);
         const span = document.getElementById('app-title-text');
         if (span) span.textContent = projName;

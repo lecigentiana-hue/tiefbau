@@ -419,3 +419,27 @@ identisch zum Stand vorher (bis auf zeitabhängige FT-IDs); V4 deutsch und
 französisch liefern dieselben Fundamenttypen und Werte.
 
 Export schreibt weiterhin das bisherige Format (V4-Export nicht umgesetzt).
+
+## Fundamentlisten-Import: Dialog und Drag-and-drop (v275)
+
+Alle Wege in den Import laufen über `flImportDialog(file, { ziel })`
+(js/import-export.js): Knopf «Importieren» und «Neues Projekt» im Projekt-Modal
+sowie das Ablegen einer .xlsx/.xlsm/.xls irgendwo auf der App.
+
+- Dialog: **Neues Projekt** (Name vorgeschlagen aus Zeile 1 der LISTE, sonst
+  Dateiname) oder **In vorhandenes Projekt** (Auswahl, Ersetzen / Ergänzen).
+  Esc/Klick daneben bricht ab, Enter importiert.
+- Aktives Projekt → direkt `_importFundamentlisteFromBuffer(buf, { modus, nameBehalten })`.
+  Neues oder anderes Projekt → Buffer in `sessionStorage.pendingFlImport`
+  (+ `pendingFlImportModus`, `pendingFlImportNameBehalten`), Reload, Import in
+  init-phasen.js.
+- Projektname aus der Liste wird nur beim Ersetzen übernommen — nicht beim
+  Ergänzen und nicht bei einem neuen Projekt mit eingegebenem Namen.
+- Ohne `opts.modus` fragt der Import selbst («Ersetzen» / «Ergänzen»); bei
+  leerem Projekt gar nicht. Vorher hiess es «OK = ersetzen / Abbrechen =
+  hinzufügen» — Esc hängte die Liste an.
+- Drag-and-drop in der Capture-Phase und nur für Dateien (`types` enthält
+  'Files'): die Sidebar-Sortierung fängt sonst jedes drop ab; interne
+  Zieh-Vorgänge bleiben unberührt. Ablagehinweis `.fl-drop-hinweis` (bausteine.css).
+- Der native `prompt()` beim «Neues Projekt»-Import ist damit weg (zwei weitere
+  `prompt()` in projekt-einstellungen.js bestehen noch).

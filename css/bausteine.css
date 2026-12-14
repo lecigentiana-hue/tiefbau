@@ -282,3 +282,13 @@ textarea.field-input, textarea.modal-input { resize: vertical; }
 .sidebar-section.sb-drag-over-bottom { border-bottom:2px solid var(--c-focus) !important; }
 
 }
+
+/* Fundamentliste per Drag-and-drop: Ablagehinweis über der ganzen App */
+.fl-drop-hinweis {
+  position: fixed; inset: 12px; z-index: 9700; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  border: 3px dashed var(--c-primary); border-radius: var(--r-lg);
+  background: rgba(26, 58, 92, 0.10); color: var(--c-primary);
+  font-size: 18px; line-height: 1.6;
+}
+.fl-drop-hinweis span { font-size: 13px; opacity: .75; }

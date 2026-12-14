@@ -37,11 +37,15 @@ try {
     const b64 = sessionStorage.getItem('pendingFlImport');
     if (!b64) return;
     sessionStorage.removeItem('pendingFlImport');
+    const modus = sessionStorage.getItem('pendingFlImportModus') || 'ersetzen';
+    sessionStorage.removeItem('pendingFlImportModus');
+    const nameBehalten = sessionStorage.getItem('pendingFlImportNameBehalten') === '1';
+    sessionStorage.removeItem('pendingFlImportNameBehalten');
     try {
       const bin = atob(b64);
       const u8  = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      setTimeout(() => _importFundamentlisteFromBuffer(u8.buffer), 200);
+      setTimeout(() => _importFundamentlisteFromBuffer(u8.buffer, { modus, nameBehalten }), 200);
     } catch(e) { console.error('pendingFlImport Fehler:', e); }
   })();
 

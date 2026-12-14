@@ -75,31 +75,11 @@ async function createNewProject() {
   appReload();
 }
 
-// Fundamentliste in neues Projekt importieren (Projektname per prompt, dann Reload mit sessionStorage-Brücke)
+// Fundamentliste in neues Projekt importieren — über den gemeinsamen Import-Dialog
 function importFundamentlisteNeuesProjekt(input) {
   const file = input.files[0]; if (!file) return;
   input.value = '';
-  const name = prompt('Name des neuen Projekts:', 'Neues Projekt');
-  if (!name?.trim()) return;
-  const projects = loadProjectsMeta();
-  const id = genProjectId();
-  projects.push({ id, name: name.trim(), createdAt: new Date().toISOString() });
-  saveProjectsMeta(projects);
-  store.setItem('sp_pairs__'    + id, JSON.stringify([]));
-  store.setItem('sp_data__'     + id, JSON.stringify({}));
-  store.setItem('sp_tags__'     + id, JSON.stringify([]));
-  store.setItem('sp_tagdates__' + id, JSON.stringify({}));
-  store.setItem('sp_titel__'    + id, name.trim());
-  store.setItem(ACTIVE_PROJECT_KEY, id);
-  closeProjektModal();
-  const reader = new FileReader();
-  reader.onload = e => {
-    const u8 = new Uint8Array(e.target.result);
-    let bin = ''; u8.forEach(b => bin += String.fromCharCode(b));
-    sessionStorage.setItem('pendingFlImport', btoa(bin));
-    appReload();
-  };
-  reader.readAsArrayBuffer(file);
+  flImportDialog(file, { ziel: 'neu' });
 }
 
 // ============================================================
