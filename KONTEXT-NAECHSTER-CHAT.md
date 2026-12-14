@@ -400,7 +400,7 @@ eine Kopfzeile enthält «Fundamenttyp (Ausführung)».
   zusammengeführt; weicht eine Zeile vom Typ ab, entsteht eine Variante
   «Name · Abweichung». «je Mast» → `importVerify.kennwerte`.
 - **Umrechnung in FT-Felder:** x (quer) → B, y (längs) → L; `tiefe` = Kopf z +
-  Block z; `pfahlLaenge` = Länge Pfahl − 0.30 m Einbindung (App: «ab UK Block»),
+  Block z (ohne Kopf, z. B. Ersatzblock TP2: Block z allein, seit v274); `pfahlLaenge` = Länge Pfahl − 0.30 m Einbindung (App: «ab UK Block»),
   bei Fels die Ankerlänge; Schraubenlänge m → cm. Typ, Bohrloch, Exzentrizität,
   Gesamtlänge, Quelle, Hinweis → `bemerkung` des FT. Die Liste ist die Quelle:
   gleichnamige Spezialtypen werden beim Import aktualisiert.

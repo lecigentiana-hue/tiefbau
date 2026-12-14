@@ -556,7 +556,8 @@ function _impV4FtFelder(kw) {
   const art = _V4_ART[String(kw.art || '').toLowerCase().trim()] || 'sonstige';
   const z = v => (v == null ? '' : String(Math.round(v * 1000) / 1000));
   const mm = (b, l) => (b ? `${Math.round(b * 1000)}×${Math.round((l || b) * 1000)} mm` : '');
-  const tiefe = (kw.kH != null && kw.bH != null) ? kw.kH + kw.bH : null;
+  // Ohne Kopf (z. B. Ersatzblock) ist die Tiefe die Blockhöhe allein
+  const tiefe = kw.bH != null ? (kw.kH ?? 0) + kw.bH : null;
   const pfahl = art === 'fels' ? kw.La
               : (kw.Lp != null ? kw.Lp - _V4_PFAHL_EINBINDUNG : null);
   const zeilen = [
